@@ -55,6 +55,8 @@ Route::get('/private-files/lesson/{lessonId}/{filename}', [\App\Http\Controllers
 Route::post('/school/director-invitations/accept', [\App\Http\Controllers\SchoolDirectorInvitationController::class, 'accept'])
     ->middleware(['auth.jwt', 'api.abuse', 'throttle:10,1']);
 
+Route::post('/teacher-invitations/complete', [InstitutionTeacherInvitationController::class, 'complete'])->middleware('throttle:5,1');
+
 // كل ما يلي يتطلب توكن صالح، تحقق هوية، وحماية موحدة من الإغراق.
 Route::middleware(['auth.jwt', 'identity.verified', 'api.abuse'])->group(function () {
     Route::get('/me/director-schools', [\App\Http\Controllers\MySchoolDirectorAssignmentsController::class, 'index'])
