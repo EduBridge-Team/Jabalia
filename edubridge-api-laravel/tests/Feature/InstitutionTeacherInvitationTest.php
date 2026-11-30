@@ -68,6 +68,7 @@ class InstitutionTeacherInvitationTest extends TestCase
 
     public function test_valid_invitation_creates_teacher_account_and_membership_once(): void
     {
+        DB::table('institution_teacher_invitations')->where('id', 1)->update(['email' => 'invited@example.com']);
         $request = Request::create('/api/teacher-invitations/complete', 'POST', [
             'token' => str_repeat('a', 64),
             'name' => 'New Teacher',
@@ -79,7 +80,7 @@ class InstitutionTeacherInvitationTest extends TestCase
 
         $this->assertSame(201, $response->getStatusCode());
         $this->assertDatabaseHas('users', [
-            'email' => 'teacher@example.com',
+            'email' => 'invited@example.com',
             'name' => 'New Teacher',
             'role' => 'teacher',
         ]);
@@ -90,7 +91,7 @@ class InstitutionTeacherInvitationTest extends TestCase
         ]);
         $this->assertNotSame(
             'StrongPass123!',
-            DB::table('users')->where('email', 'teacher@example.com')->value('password_hash')
+            DB::table('users')->where('email', 'invited@example.com')->value('password_hash')
         );
 
         $again = Request::create('/api/teacher-invitations/complete', 'POST', [
