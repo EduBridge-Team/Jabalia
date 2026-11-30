@@ -119,10 +119,7 @@ class InstitutionTeacherInvitationTest extends TestCase
             'password' => 'short',
             'password_confirmation' => 'short',
         ]);
-        $this->assertSame(422, app(InstitutionTeacherInvitationController::class)->complete($request)->getStatusCode());
-    }
-
-    public function test_expired_invitation_is_rejected(): void
+        $this->expectException(ValidationException::class);\n        app(InstitutionTeacherInvitationController::class)->complete($request);\n    }\n\n    public function test_expired_invitation_is_rejected(): void
     {
         DB::table('institution_teacher_invitations')->where('id', 1)->update(['expires_at' => now()->subDay()]);
         $this->assertSame(422, $this->acceptAs(1)->getStatusCode());
