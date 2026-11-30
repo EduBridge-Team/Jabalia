@@ -16,7 +16,7 @@ class InstitutionTeacherInvitationTest extends TestCase
         parent::setUp();
         Schema::create('users', function (Blueprint $t) {
             $t->id(); $t->string('name'); $t->string('email');
-            $t->string('role'); $t->string('password_hash')->nullable(); $t->timestamp('email_verified_at')->nullable(); $t->timestamps();
+            $t->string('role'); $t->string('password')->nullable(); $t->timestamp('email_verified_at')->nullable(); $t->timestamps();
         });
         Schema::create('organization_user', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('organization_id'); $t->unsignedBigInteger('user_id');
@@ -91,7 +91,7 @@ class InstitutionTeacherInvitationTest extends TestCase
         ]);
         $this->assertNotSame(
             'StrongPass123!',
-            DB::table('users')->where('email', 'invited@example.com')->value('password_hash')
+            DB::table('users')->where('email', 'invited@example.com')->value('password')
         );
 
         $again = Request::create('/api/teacher-invitations/complete', 'POST', [
