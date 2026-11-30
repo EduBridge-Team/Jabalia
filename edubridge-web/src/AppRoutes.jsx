@@ -148,7 +148,7 @@ export default function AppRoutes() {
 
           <Route path="/student" element={<RolePage roles={['student']}><StudentDashboard /></RolePage>} />
           <Route path="/parent" element={<RolePage roles={['parent']}><ParentDashboard /></RolePage>} />
-          <Route path="/teacher/invitation" element={<RolePage roles={['teacher']}><TeacherInvitationPage /></RolePage>} />
+          <Route path="/teacher/invitation" element={<GuestOnly><TeacherInvitationPage /></GuestOnly>} />
           <Route path="/teacher" element={<RolePage roles={['teacher']}><TeacherDashboard /></RolePage>} />
           <Route path="/specialist" element={<RolePage roles={['specialist']}><SpecialistDashboard /></RolePage>} />
           <Route path="/admin" element={<RolePage roles={['admin']}><AdminPage /></RolePage>} />
