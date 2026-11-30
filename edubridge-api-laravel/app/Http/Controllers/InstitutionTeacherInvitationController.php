@@ -88,8 +88,15 @@ class InstitutionTeacherInvitationController extends Controller
                 'name' => trim($data['name']),
                 'email' => $email,
                 'role' => 'teacher',
-                'password_hash' => password_hash($data['password'], PASSWORD_BCRYPT, ['cost' => 12]),
             ];
+            $passwordHash = password_hash($data['password'], PASSWORD_BCRYPT, ['cost' => 12]);
+            if (Schema::hasColumn('users', 'password_hash')) {
+                $insert['password_hash'] = $passwordHash;
+            } elseif (Schema::hasColumn('users', 'password')) {
+                $insert['password'] = $passwordHash;
+            } else {
+                return response()->json(['error' => 'بنية حسابات المستخدمين غير مكتملة'], 500);
+            }
             if (Schema::hasColumn('users', 'email_verified_at')) $insert['email_verified_at'] = now();
             if (Schema::hasColumn('users', 'verification_status')) $insert['verification_status'] = 'pending';
             foreach (['created_at', 'updated_at'] as $column) {
