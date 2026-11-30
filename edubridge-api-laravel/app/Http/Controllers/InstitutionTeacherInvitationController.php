@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class InstitutionTeacherInvitationController extends Controller
@@ -33,7 +34,10 @@ class InstitutionTeacherInvitationController extends Controller
             'created_at' => now(), 'updated_at' => now(),
         ]);
         try {
-            $frontend = $org->slug === 'jabalia'\n                ? 'https://jabalia.edubridge.win'\n                : rtrim((string) config('app.frontend_url', config('app.url')), '/');\n            $url = $frontend . '/teacher/invitation?token=' . urlencode($token);
+            $frontend = $org->slug === 'jabalia'
+                ? 'https://jabalia.edubridge.win'
+                : rtrim((string) config('app.frontend_url', config('app.url')), '/');
+            $url = $frontend . '/teacher/invitation?token=' . urlencode($token);
             Mail::send('emails.auth-action', [
                 'subjectLine' => 'دعوة معلم — EduBridge',
                 'heading' => 'دعوة للانضمام إلى المؤسسة',
@@ -121,7 +125,8 @@ class InstitutionTeacherInvitationController extends Controller
             ], 201);
         });
     }
-\n    public function accept(Request $request)
+
+    public function accept(Request $request)
     {
         $actor = $request->attributes->get('jwt_user');
         $data = $request->validate(['token' => ['required', 'string', 'size:64']]);
