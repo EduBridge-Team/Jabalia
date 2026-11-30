@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Bell, ChevronDown, ChevronRight, Menu, Moon, Search, Sun, X } from 'lucide-react'
+import { Bell, ChevronDown, ChevronRight, Eye, EyeOff, Menu, Moon, Search, Sun, X } from 'lucide-react'
 import {
   fetchChildren,
   fetchConversations,
