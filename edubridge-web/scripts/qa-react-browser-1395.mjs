@@ -63,6 +63,8 @@ async function routeRequest(route) {
         settings: { display_name: 'QA Institution' },
       },
     };
+  } else if (path === '/api/institutions/qa-institution/management-report') {
+    data = { summary: { schools: 2, active_teachers: 3, student_files: 12, active_enrollments: 10, attendance_sessions: 4 }, schools: [schoolA, schoolB] };
   } else if (path === '/api/institutions/qa-institution/schools') {
     data = { schools: [schoolA, schoolB] };
   } else if (/^\/api\/institutions\/qa-institution\/schools\/830[12]\/academic$/.test(path)) {
