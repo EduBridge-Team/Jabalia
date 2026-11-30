@@ -5,6 +5,7 @@ import {
   BookOpen,
   Building2,
   IdCard,
+  LifeBuoy,
   MessageCircle,
   School,
   Users,
