@@ -33,7 +33,7 @@ class InstitutionTeacherInvitationController extends Controller
             'created_at' => now(), 'updated_at' => now(),
         ]);
         try {
-            $url = rtrim((string) config('app.frontend_url', config('app.url')), '/') . '/teacher/invitation?token=' . urlencode($token);
+            $frontend = $org->slug === 'jabalia'\n                ? 'https://jabalia.edubridge.win'\n                : rtrim((string) config('app.frontend_url', config('app.url')), '/');\n            $url = $frontend . '/teacher/invitation?token=' . urlencode($token);
             Mail::send('emails.auth-action', [
                 'subjectLine' => 'دعوة معلم — EduBridge',
                 'heading' => 'دعوة للانضمام إلى المؤسسة',
