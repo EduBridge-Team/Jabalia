@@ -1,4 +1,5 @@
 import { getUser } from './api'
+import { resolveInstitutionSlug } from './institutionContext'
 import HashNavigation from './components/HashNavigation'
 import TopBar from './components/TopBar/TopBar'
 import AssistantWidget from './components/Noor/AssistantWidget'
@@ -14,13 +15,14 @@ export default function App() {
 function VerifiedApp() {
   const { verified: identityVerified } = useVerification()
   const verified = identityVerified || getUser()?.role === 'parent'
+  const isJabalia = resolveInstitutionSlug() === 'jabalia'
   return (
     <div>
       <TopBar />
       <HashNavigation />
       <AppRoutes />
-      {verified && <AssistantWidget />}
-      {verified && <VoiceCommandWidget />}
+      {!isJabalia && verified && <AssistantWidget />}
+      {!isJabalia && verified && <VoiceCommandWidget />}
     </div>
   )
 }
