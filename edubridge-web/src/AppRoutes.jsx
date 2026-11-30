@@ -89,6 +89,20 @@ function RegistrationRoute() {
   return <GuestOnly><RegisterPage /></GuestOnly>
 }
 
+function JabaliaFeatureGuard({ feature, children }) {
+  const { slug } = useInstitution()
+  const role = getUser()?.role
+  const teacherBlocked = new Set(['school', 'lessons', 'homeworks', 'parent-lessons'])
+  const institutionBlocked = new Set(['schools'])
+  if (slug === 'jabalia' && (
+    (role === 'teacher' && teacherBlocked.has(feature)) ||
+    (role === 'institution' && institutionBlocked.has(feature))
+  )) {
+    return <Navigate to={dashboardFor(getUser())} replace />
+  }
+  return children
+}
+
 function HomeRedirect() {
   if (!getToken()) return <HomePage />
   return <Navigate to={dashboardFor(getUser())} replace />
@@ -121,7 +135,7 @@ export default function AppRoutes() {
     <RouteLoadBoundary key={location.pathname}>
       <Suspense fallback={<main className="container route-load-state" role="status" aria-live="polite" dir="rtl">جارِ تحميل الصفحة…</main>}>
         <Routes>
-          <Route path="/school" element={<Protected><Page><SchoolWorkspacePage /></Page></Protected>} />
+          <Route path="/school" element={<JabaliaFeatureGuard feature="school"><Protected><Page><SchoolWorkspacePage /></Page></Protected></JabaliaFeatureGuard>} />
           <Route path="/school/invitation" element={<Page><SchoolInvitationPage /></Page>} />
           <Route path="/school-account/setup" element={<Page><SchoolAccountSetupPage /></Page>} />
           <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
@@ -139,7 +153,7 @@ export default function AppRoutes() {
           <Route path="/specialist" element={<RolePage roles={['specialist']}><SpecialistDashboard /></RolePage>} />
           <Route path="/admin" element={<RolePage roles={['admin']}><AdminPage /></RolePage>} />
           <Route path="/institution" element={<RolePage roles={['institution']}><InstitutionDashboard /></RolePage>} />
-          <Route path="/institution/schools" element={<RolePage roles={['institution']}><InstitutionSchoolsPage /></RolePage>} />
+          <Route path="/institution/schools" element={<JabaliaFeatureGuard feature="schools"><RolePage roles={['institution']}><InstitutionSchoolsPage /></RolePage></JabaliaFeatureGuard>} />
           <Route path="/institution/reports" element={<RolePage roles={['institution']}><InstitutionReportsPage /></RolePage>} />
           <Route path="/institution/substitutions" element={<RolePage roles={['institution']}><InstitutionSubstitutionsPage /></RolePage>} />
           <Route path="/institution/timetable" element={<RolePage roles={['institution']}><InstitutionTimetablePage /></RolePage>} />
@@ -150,8 +164,8 @@ export default function AppRoutes() {
 
           <Route path="/notifications" element={<Protected><Page><NotificationsPage /></Page></Protected>} />
           <Route path="/conversations" element={<Protected><Page><ConversationsPage /></Page></Protected>} />
-          <Route path="/lessons/new" element={<RolePage roles={['teacher', 'specialist', 'admin']}><LessonEditorPage /></RolePage>} />
-          <Route path="/lessons" element={<Protected><Page><LessonsPage /></Page></Protected>} />
+          <Route path="/lessons/new" element={<JabaliaFeatureGuard feature="lessons"><RolePage roles={['teacher', 'specialist', 'admin']}><LessonEditorPage /></RolePage></JabaliaFeatureGuard>} />
+          <Route path="/lessons" element={<JabaliaFeatureGuard feature="lessons"><Protected><Page><LessonsPage /></Page></Protected></JabaliaFeatureGuard>} />
           <Route path="/verify" element={<Protected><Page><VerifyIdentityPage /></Page></Protected>} />
           <Route path="/profile" element={<Protected><Page><ProfilePage /></Page></Protected>} />
           <Route path="/support" element={<Protected><Page><SupportPage /></Page></Protected>} />
@@ -168,13 +182,13 @@ export default function AppRoutes() {
 
           <Route path="/search" element={<RolePage roles={STAFF_SEARCH_ROLES}><SearchPage /></RolePage>} />
           <Route path="/consultations" element={<RolePage roles={CONSULTATION_ROLES}><ConsultationsPage /></RolePage>} />
-          <Route path="/homeworks" element={<RolePage roles={['parent','teacher','specialist','admin']}><HomeworkPage /></RolePage>} />
+          <Route path="/homeworks" element={<JabaliaFeatureGuard feature="homeworks"><RolePage roles={['parent','teacher','specialist','admin']}><HomeworkPage /></RolePage></JabaliaFeatureGuard>} />
           <Route path="/weekly-reports" element={<RolePage roles={['parent','teacher','specialist','admin']}><WeeklyReportsPage /></RolePage>} />
           <Route path="/learning-support" element={<RolePage roles={['parent','specialist','admin']}><LearningSupportPage /></RolePage>} />
           <Route path="/care-team" element={<RolePage roles={['parent','teacher','specialist','admin']}><CareTeamPage /></RolePage>} />
           <Route path="/case-discussions" element={<RolePage roles={['teacher','specialist','admin']}><CaseDiscussionsPage /></RolePage>} />
           <Route path="/specialist-workflow" element={<RolePage roles={['specialist','admin']}><SpecialistWorkflowPage /></RolePage>} />
-          <Route path="/parent-lessons" element={<RolePage roles={CHILD_ROLES}><ParentLessonsPage /></RolePage>} />
+          <Route path="/parent-lessons" element={<JabaliaFeatureGuard feature="parent-lessons"><RolePage roles={CHILD_ROLES}><ParentLessonsPage /></RolePage></JabaliaFeatureGuard>} />
           <Route path="/admin/verifications" element={<RolePage roles={['admin']}><VerificationsPage /></RolePage>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
