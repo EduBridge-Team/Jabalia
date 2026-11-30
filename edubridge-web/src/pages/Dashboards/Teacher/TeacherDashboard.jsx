@@ -14,11 +14,14 @@ import TeacherChildrenSection from './TeacherChildrenSection'
 import TeacherLessonsSection from './TeacherLessonsSection'
 import TeacherLessonViewer from './TeacherLessonViewer'
 import JabaliaHomeroomAttendancePanel from '../../../components/Teacher/JabaliaHomeroomAttendancePanel'
+import { useInstitution } from '../../../institutionContext'
 
 export default function TeacherDashboard() {
   const me = getUser()
   const role = me?.role
   const navigate = useNavigate()
+  const { slug: institutionSlug } = useInstitution()
+  const isJabalia = institutionSlug === 'jabalia'
   const [lessons, setLessons] = useState([])
   const [children, setChildren] = useState([])
   const [types, setTypes] = useState([])
@@ -35,9 +38,9 @@ export default function TeacherDashboard() {
     setError(null)
     try {
       const [l, c, t] = await Promise.all([
-        fetchLessons(),
+        isJabalia ? Promise.resolve({ lessons: [] }) : fetchLessons(),
         fetchChildren(),
-        fetchDisabilityTypes(),
+        isJabalia ? Promise.resolve({ disability_types: [] }) : fetchDisabilityTypes(),
       ])
       setLessons(l.lessons || [])
       setChildren(c.children || [])
@@ -47,7 +50,7 @@ export default function TeacherDashboard() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [isJabalia])
 
   useEffect(() => {
     if (role !== 'teacher') return undefined
@@ -117,20 +120,20 @@ export default function TeacherDashboard() {
           <div className="teacher-hero-copy">
             <span className="role-eyebrow">لوحة المعلّم</span>
             <h1>مرحباً {me.name}</h1>
-            <p>تابع طلابك، نظّم دروسك، وابدأ المحتوى الجديد من مكان واحد.</p>
-            <div className="teacher-hero-actions">
+            <p>{isJabalia ? 'تابع طلاب شعبك، وسجّل الحضور، وراجع مهامك اليومية.' : 'تابع طلابك، نظّم دروسك، وابدأ المحتوى الجديد من مكان واحد.'}</p>
+            {!isJabalia && <div className="teacher-hero-actions">
               <button className="btn" onClick={() => navigate('/lessons/new')}>
                 <Plus size={18} /> إضافة درس جديد
               </button>
-            </div>
+            </div>}
           </div>
 
           <div className="teacher-overview" aria-label="ملخص لوحة المعلّم">
-            <article>
+            {!isJabalia && <article>
               <span><BookOpen size={21} /></span>
               <strong>{lessons.length}</strong>
               <small>درس متاح</small>
-            </article>
+            </article>}
             <article>
               <span><Users size={21} /></span>
               <strong>{children.length}</strong>
@@ -155,7 +158,7 @@ export default function TeacherDashboard() {
           </div>
         ) : (
           <div className="dashboard-grid teacher-dashboard-grid">
-            <TeacherLessonsSection
+            {!isJabalia && <TeacherLessonsSection
               deletingId={deletingId}
               filtered={filtered}
               lessons={lessons}
@@ -166,7 +169,7 @@ export default function TeacherDashboard() {
               ownsLesson={ownsLesson}
               query={query}
               typeName={typeName}
-            />
+            />}
 
             <TeacherChildrenSection
               children={children}
@@ -179,7 +182,7 @@ export default function TeacherDashboard() {
       </main>
 
 
-      {editing && (
+      {!isJabalia && editing && (
         <LessonFormModal
           types={types}
           lesson={editing}
@@ -188,7 +191,7 @@ export default function TeacherDashboard() {
         />
       )}
 
-      <TeacherLessonViewer
+      {!isJabalia && <TeacherLessonViewer
         deletingId={deletingId}
         lesson={viewing}
         onClose={() => {
@@ -205,7 +208,7 @@ export default function TeacherDashboard() {
         ownsLesson={ownsLesson}
         speaking={speaking}
         typeName={typeName}
-      />
+      />}
     </div>
   )
 }
