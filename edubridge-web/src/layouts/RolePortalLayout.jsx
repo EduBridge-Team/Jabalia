@@ -152,7 +152,7 @@ export default function RolePortalLayout({ children }) {
       const allowed = new Set(['home', 'children', 'search', 'weekly-reports', 'case-discussions', 'conversations'])
       return navItems.filter((item) => allowed.has(item.key))
     }
-    if (role === 'admin') {
+    if (role === 'institution') {\n      const allowed = new Set(['home', 'school-workspace', 'teachers', 'students', 'timetable', 'attendance', 'substitutions', 'reports', 'search', 'conversations'])\n      return navItems.filter((item) => allowed.has(item.key))\n    }\n    if (role === 'admin') {
       const allowed = new Set(['home', 'school-workspace', 'verifications', 'children', 'search', 'conversations'])
       return navItems.filter((item) => allowed.has(item.key))
     }
@@ -160,7 +160,7 @@ export default function RolePortalLayout({ children }) {
   }, [isJabalia, navItems, role])
 
   const navGroups = useMemo(() => {
-    if (!isJabalia || !['teacher', 'admin'].includes(role)) return null
+    if (!isJabalia || !['teacher', 'admin', 'institution'].includes(role)) return null
     const find = (...keys) => jabaliaNavItems.filter((item) => keys.includes(item.key))
     const groups = role === 'teacher'
       ? [
@@ -169,11 +169,18 @@ export default function RolePortalLayout({ children }) {
           { key: 'followup', title: 'المتابعة والتقارير', items: find('weekly-reports', 'case-discussions') },
           { key: 'communication', title: 'التواصل', items: find('conversations') },
         ]
-      : [
-          { key: 'home', title: 'الرئيسية', items: find('home') },
-          { key: 'school', title: 'إدارة المدرسة والمتابعة', items: find('school-workspace', 'verifications', 'children', 'search') },
-          { key: 'communication', title: 'التواصل', items: find('conversations') },
-        ]
+      : role === 'institution'
+        ? [
+            { key: 'home', title: 'الرئيسية', items: find('home') },
+            { key: 'school', title: 'إدارة المدرسة', items: find('school-workspace', 'teachers', 'students', 'timetable', 'attendance', 'substitutions') },
+            { key: 'reports', title: 'التقارير والمتابعة', items: find('reports', 'search') },
+            { key: 'communication', title: 'التواصل', items: find('conversations') },
+          ]
+        : [
+            { key: 'home', title: 'الرئيسية', items: find('home') },
+            { key: 'school', title: 'إدارة المدرسة والمتابعة', items: find('school-workspace', 'verifications', 'children', 'search') },
+            { key: 'communication', title: 'التواصل', items: find('conversations') },
+          ]
     return groups.filter((group) => group.items.length > 0)
   }, [isJabalia, jabaliaNavItems, role])
 
