@@ -119,7 +119,7 @@ class InstitutionTeacherInvitationTest extends TestCase
             'password' => 'short',
             'password_confirmation' => 'short',
         ]);
-        $this->expectException(ValidationException::class);
+        $this->expectException(\\Illuminate\\Validation\\ValidationException::class);
         app(InstitutionTeacherInvitationController::class)->complete($request);
     }
 
