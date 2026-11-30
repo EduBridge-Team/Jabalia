@@ -23,8 +23,11 @@ Route::get('/institutions/{slug}/context', [InstitutionContextController::class,
     ->middleware('throttle:120,1');
 
 // المصادقة (بدون توكن)
-Route::post('/auth/register', [AuthController::class, 'register'])
-    ->middleware('throttle:auth-register');
+// Jabalia uses administrator-provisioned accounts only. Self-registration is disabled
+// at the API boundary as well as in the web router.
+Route::post('/auth/register', function () {
+    return response()->json(['error' => 'إنشاء الحسابات متاح من خلال إدارة المدرسة فقط'], 403);
+})->middleware('throttle:auth-register');
 Route::post('/auth/login', [AuthController::class, 'login'])
     ->middleware('throttle:auth-login');
 Route::post('/auth/google', [AuthController::class, 'google'])
