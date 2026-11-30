@@ -152,7 +152,11 @@ export default function RolePortalLayout({ children }) {
       const allowed = new Set(['home', 'children', 'search', 'weekly-reports', 'case-discussions', 'conversations'])
       return navItems.filter((item) => allowed.has(item.key))
     }
-    if (role === 'institution') {\n      const allowed = new Set(['home', 'school-workspace', 'teachers', 'students', 'timetable', 'attendance', 'substitutions', 'reports', 'search', 'conversations'])\n      return navItems.filter((item) => allowed.has(item.key))\n    }\n    if (role === 'admin') {
+    if (role === 'institution') {
+      const allowed = new Set(['home', 'school-workspace', 'teachers', 'students', 'timetable', 'attendance', 'substitutions', 'reports', 'search', 'conversations'])
+      return navItems.filter((item) => allowed.has(item.key))
+    }
+    if (role === 'admin') {
       const allowed = new Set(['home', 'school-workspace', 'verifications', 'children', 'search', 'conversations'])
       return navItems.filter((item) => allowed.has(item.key))
     }
