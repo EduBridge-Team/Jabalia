@@ -174,7 +174,7 @@ export default function AppRoutes() {
           <Route path="/children/new" element={<RolePage roles={['parent']}><ChildFormPage /></RolePage>} />
           <Route path="/children/:childId" element={<RolePage roles={CHILD_ROLES}><ChildDetailsPage /></RolePage>} />
           <Route path="/children/:childId/edit" element={<RolePage roles={CHILD_ROLES}><ChildFormPage /></RolePage>} />
-          <Route path="/children/:childId/lessons" element={<RolePage roles={CHILD_ROLES}><ChildLessonsPage /></RolePage>} />
+          <Route path="/children/:childId/lessons" element={<JabaliaFeatureGuard feature="lessons"><RolePage roles={CHILD_ROLES}><ChildLessonsPage /></RolePage></JabaliaFeatureGuard>} />
           <Route path="/children/:childId/progress" element={<RolePage roles={CHILD_ROLES}><ChildProgressPage /></RolePage>} />
           <Route path="/children/:childId/games" element={<RolePage roles={CHILD_ROLES}><EducationalGamesPage /></RolePage>} />
           <Route path="/children/:childId/accessibility" element={<RolePage roles={['specialist']}><AccessibilityPage /></RolePage>} />
