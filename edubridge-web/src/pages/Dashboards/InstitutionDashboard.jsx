@@ -11,6 +11,7 @@ import {
   Search,
 } from 'lucide-react'
 import { getUser } from '../../api'
+import { useInstitution } from '../../institutionContext'
 
 const QUICK_ACTIONS = [
   { Icon: BookOpen, title: 'التقارير والإحصائيات', text: 'مؤشرات المدارس والطلاب والمعلمين والحضور الفعلية', to: '/institution/reports' },
@@ -30,6 +31,9 @@ const QUICK_ACTIONS = [
 export default function InstitutionDashboard() {
   const navigate = useNavigate()
   const user = getUser()
+  const { slug } = useInstitution()
+  const isJabalia = slug === 'jabalia'
+  const actions = isJabalia ? QUICK_ACTIONS.filter(({ to }) => !['/institution/schools', '/lessons', '/support'].includes(to)) : QUICK_ACTIONS
 
   return (
     <div className="role-page role-institution">
@@ -40,7 +44,7 @@ export default function InstitutionDashboard() {
             <h1>أهلاً، {user?.name || 'المؤسسة التعليمية'}</h1>
             <p>استخدم الأدوات المتاحة للمؤسسة للوصول إلى المحتوى، البحث والتواصل دون عرض بيانات أو إحصاءات غير موثقة.</p>
             <div className="role-hero-actions">
-              <button className="btn" onClick={() => navigate('/institution/schools')}><School size={17} /> إدارة المدارس</button>
+              {!isJabalia && <button className="btn" onClick={() => navigate('/institution/schools')}><School size={17} /> إدارة المدارس</button>}
               <button className="btn outline" onClick={() => navigate('/conversations')}><MessageCircle size={17} /> المحادثات</button>
             </div>
           </div>
@@ -55,7 +59,7 @@ export default function InstitutionDashboard() {
             </div>
           </div>
           <div className="institution-actions">
-            {QUICK_ACTIONS.map(({ Icon, title, text, to }) => (
+            {actions.map(({ Icon, title, text, to }) => (
               <button key={title} onClick={() => navigate(to)}>
                 <span><Icon /></span>
                 <span><b>{title}</b><small>{text}</small></span>
