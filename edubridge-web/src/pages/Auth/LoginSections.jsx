@@ -32,6 +32,7 @@ export function LoginCard({
   const loginTitle = institution?.settings?.login_title
   const loginSubtitle = institution?.settings?.login_subtitle
   const isInstitutionPortal = Boolean(institution)
+  const isJabalia = institution?.slug === 'jabalia'
   const institutionLogo = institution?.logo_url || (institution?.slug === 'jabalia' ? JABALIA_LOGO : null)
 
   return (
@@ -65,12 +66,12 @@ export function LoginCard({
 
       <form className="auth-login-form" onSubmit={onSubmit}>
         <div className="auth-field">
-          <label htmlFor="email">البريد الإلكتروني أو معرّف الدخول الداخلي</label>
+          <label htmlFor="email">{isJabalia ? 'البريد الإلكتروني' : 'البريد الإلكتروني أو معرّف الدخول الداخلي'}</label>
           <input
             id="email"
-            type="text"
+            type="email"
             dir="ltr"
-            placeholder={isInstitutionPortal ? "teacher01@jabalia.edubridge" : "name@example.com"}
+            placeholder={isJabalia ? '' : isInstitutionPortal ? "teacher01@jabalia.edubridge" : "name@example.com"}
             value={email}
             onChange={(e) => onEmailChange(e.target.value)}
             required
@@ -81,7 +82,7 @@ export function LoginCard({
         <div className="auth-field">
           <div className="auth-label-row">
             <label htmlFor="password">كلمة المرور</label>
-            {isInstitutionPortal ? <span>للحساب الداخلي، اطلب إعادة التعيين من الإدارة.</span> : <Link to="/forgot-password">نسيت كلمة المرور؟</Link>}
+            {isInstitutionPortal ? (!isJabalia && <span>للحساب الداخلي، اطلب إعادة التعيين من الإدارة.</span>) : <Link to="/forgot-password">نسيت كلمة المرور؟</Link>}
           </div>
 
           <PasswordField
