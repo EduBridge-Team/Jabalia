@@ -42,7 +42,7 @@ class GoogleAuthTest extends TestCase
         unset($_ENV['GOOGLE_CLIENT_ID']);
     }
 
-    public function test_new_google_account_requires_a_public_role(): void
+    public function test_new_google_account_cannot_self_register(): void
     {
         $this->createMinimalUsersTable();
         putenv('GOOGLE_CLIENT_ID=test-client');
@@ -62,11 +62,9 @@ class GoogleAuthTest extends TestCase
                 'id_token' => 'fake-token',
             ]);
 
-            $response->assertStatus(422);
-            $response->assertJsonPath('code', 'GOOGLE_ROLE_REQUIRED');
-            $response->assertJsonPath('allowed_roles.0', 'parent');
-            $response->assertJsonPath('allowed_roles.1', 'teacher');
-            $response->assertJsonPath('allowed_roles.2', 'specialist');
+            $response->assertStatus(403);
+            $response->assertJsonPath('code', 'SELF_REGISTRATION_DISABLED');
+            $this->assertDatabaseMissing('users', ['email' => 'new-google-user@example.com']);
         } finally {
             Schema::dropIfExists('users');
             putenv('GOOGLE_CLIENT_ID');
@@ -95,8 +93,9 @@ class GoogleAuthTest extends TestCase
                 'role' => 'admin',
             ]);
 
-            $response->assertStatus(422);
-            $response->assertJsonPath('code', 'GOOGLE_ROLE_REQUIRED');
+            $response->assertStatus(403);
+            $response->assertJsonPath('code', 'SELF_REGISTRATION_DISABLED');
+            $this->assertDatabaseMissing('users', ['email' => 'google-admin-attempt@example.com']);
         } finally {
             Schema::dropIfExists('users');
             putenv('GOOGLE_CLIENT_ID');
