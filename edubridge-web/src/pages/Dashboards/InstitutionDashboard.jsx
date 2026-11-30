@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   BookOpen,
   Building2,
+  IdCard,
   MessageCircle,
   School,
   Users,
