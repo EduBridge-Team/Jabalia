@@ -8,6 +8,7 @@ import RolePortalLayout from './layouts/RolePortalLayout'
 import HomePage from './pages/Public/HomePage'
 import { useVerification, VerificationRequired } from './verification'
 import { canOpenUnverifiedPath } from './verificationPolicy'
+import { useInstitution } from './institutionContext'
 
 import './styles/routes.css'
 
@@ -82,6 +83,12 @@ function DashboardRedirect() {
   return <Navigate to={dashboardFor(getUser())} replace />
 }
 
+function RegistrationRoute() {
+  const { slug } = useInstitution()
+  if (slug === 'jabalia') return <Navigate to="/login" replace />
+  return <GuestOnly><RegisterPage /></GuestOnly>
+}
+
 function HomeRedirect() {
   if (!getToken()) return <HomePage />
   return <Navigate to={dashboardFor(getUser())} replace />
@@ -118,7 +125,7 @@ export default function AppRoutes() {
           <Route path="/school/invitation" element={<Page><SchoolInvitationPage /></Page>} />
           <Route path="/school-account/setup" element={<Page><SchoolAccountSetupPage /></Page>} />
           <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
-          <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
+          <Route path="/register" element={<RegistrationRoute />} />
           <Route path="/forgot-password" element={<GuestOnly><ForgotPasswordPage /></GuestOnly>} />
           <Route path="/reset-password" element={<GuestOnly><ResetPasswordPage /></GuestOnly>} />
           <Route path="/dashboard" element={<DashboardRedirect />} />
