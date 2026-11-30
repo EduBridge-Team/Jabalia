@@ -130,7 +130,7 @@ export function ProfileSecuritySection({
   )
 }
 
-export function ProfileSettingsSection({ dark, onToggleSetting, onToggleTheme, settings }) {
+export function ProfileSettingsSection({ dark, onToggleSetting, onToggleTheme, settings, isJabalia = false }) {
   return (
     <section className="profile-section">
       <div className="profile-section-title"><Shield size={21} /><h2>الإعدادات</h2></div>
@@ -141,7 +141,7 @@ export function ProfileSettingsSection({ dark, onToggleSetting, onToggleTheme, s
           subtitle={dark ? 'ليلي — اضغط للتبديل إلى الفاتح' : 'فاتح — اضغط للتبديل إلى الليلي'}
           onClick={onToggleTheme}
         />
-        <ActionCard
+{!isJabalia && (<>\n        <ActionCard
           Icon={Bot}
           title={settings.assistant_visible ? 'نور ظاهر' : 'نور مخفي'}
           subtitle="إظهار أو إخفاء المساعد التعليمي على كل أجهزتك"
@@ -153,7 +153,7 @@ export function ProfileSettingsSection({ dark, onToggleSetting, onToggleTheme, s
           subtitle="مزامنة ظهور ميكروفون الأوامر الصوتية"
           onClick={() => onToggleSetting('microphone_visible')}
         />
-        <ActionCard
+        </>)}\n        <ActionCard
           Icon={Bell}
           title={settings.notifications_enabled ? 'الإشعارات مفعّلة' : 'الإشعارات متوقفة'}
           subtitle="التحكم بمؤشرات الإشعارات داخل الواجهة"
