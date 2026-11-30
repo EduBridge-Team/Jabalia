@@ -1,16 +1,15 @@
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
   BookOpen,
   Building2,
-  IdCard,
-  LifeBuoy,
   MessageCircle,
   School,
   Users,
   Search,
 } from 'lucide-react'
-import { getUser } from '../../api'
+import { getUser, fetchInstitutionManagementReport } from '../../api'
 import { useInstitution } from '../../institutionContext'
 
 const QUICK_ACTIONS = [
@@ -31,8 +30,23 @@ const QUICK_ACTIONS = [
 export default function InstitutionDashboard() {
   const navigate = useNavigate()
   const user = getUser()
-  const { slug } = useInstitution()
+  const { slug, loading: institutionLoading } = useInstitution()
   const isJabalia = slug === 'jabalia'
+  const [summary, setSummary] = useState(null)
+  const [summaryLoading, setSummaryLoading] = useState(false)
+  const [summaryError, setSummaryError] = useState('')
+
+  useEffect(() => {
+    if (!slug) return undefined
+    let active = true
+    setSummaryLoading(true)
+    setSummaryError('')
+    fetchInstitutionManagementReport(slug)
+      .then((data) => { if (active) setSummary(data?.summary || null) })
+      .catch((error) => { if (active) setSummaryError(error.message || 'تعذر تحميل مؤشرات المؤسسة') })
+      .finally(() => { if (active) setSummaryLoading(false) })
+    return () => { active = false }
+  }, [slug])
   const actions = isJabalia ? QUICK_ACTIONS.filter(({ to }) => !['/institution/schools', '/lessons', '/support'].includes(to)) : QUICK_ACTIONS
 
   return (
@@ -42,7 +56,7 @@ export default function InstitutionDashboard() {
           <div className="role-hero-copy">
             <span className="role-eyebrow"><Building2 size={17} /> لوحة المؤسسة التعليمية</span>
             <h1>أهلاً، {user?.name || 'المؤسسة التعليمية'}</h1>
-            <p>استخدم الأدوات المتاحة للمؤسسة للوصول إلى المحتوى، البحث والتواصل دون عرض بيانات أو إحصاءات غير موثقة.</p>
+            <p>{isJabalia ? 'إدارة المدرسة ومتابعة المعلمين والطلاب والحضور من لوحة واحدة.' : 'استخدم الأدوات المتاحة للمؤسسة للوصول إلى المحتوى، البحث والتواصل.'}</p>
             <div className="role-hero-actions">
               {!isJabalia && <button className="btn" onClick={() => navigate('/institution/schools')}><School size={17} /> إدارة المدارس</button>}
               <button className="btn outline" onClick={() => navigate('/conversations')}><MessageCircle size={17} /> المحادثات</button>
@@ -51,11 +65,41 @@ export default function InstitutionDashboard() {
           <div className="role-hero-mark" aria-hidden="true"><Building2 size={68} /></div>
         </section>
 
+        {isJabalia && (
+          <section className="institution-panel">
+            <div className="section-heading compact">
+              <div>
+                <h2>ملخص المدرسة</h2>
+                <p>أرقام مباشرة من سجلات المؤسسة، وليست قيماً تقديرية.</p>
+              </div>
+              <button className="btn outline" type="button" disabled={summaryLoading || institutionLoading} onClick={() => {
+                if (!slug) return
+                setSummaryLoading(true)
+                fetchInstitutionManagementReport(slug)
+                  .then((data) => setSummary(data?.summary || null))
+                  .catch((error) => setSummaryError(error.message || 'تعذر تحديث المؤشرات'))
+                  .finally(() => setSummaryLoading(false))
+              }}>تحديث</button>
+            </div>
+            {summaryLoading && <p role="status">جارِ تحميل الإحصائيات…</p>}
+            {summaryError && <p className="state error" role="alert">{summaryError}</p>}
+            {!summaryLoading && summary && (
+              <div className="academic-setup-summary">
+                <span>المعلمون النشطون: <b>{summary.active_teachers ?? '—'}</b></span>
+                <span>ملفات الطلاب: <b>{summary.student_files ?? '—'}</b></span>
+                <span>التسجيلات النشطة: <b>{summary.active_enrollments ?? '—'}</b></span>
+                <span>جلسات الحضور: <b>{summary.attendance_sessions ?? '—'}</b></span>
+              </div>
+            )}
+            {!summaryLoading && !summary && !summaryError && <p>لا توجد مؤشرات متاحة حالياً.</p>}
+          </section>
+        )}
+
         <section className="institution-panel">
           <div className="section-heading compact">
             <div>
-              <h2>أدوات المؤسسة</h2>
-              <p>تظهر هنا فقط الإجراءات المتاحة فعلياً لحساب المؤسسة.</p>
+              <h2>{isJabalia ? 'اختصارات الإدارة' : 'أدوات المؤسسة'}</h2>
+              <p>الوصول السريع إلى المهام اليومية المسموح بها.</p>
             </div>
           </div>
           <div className="institution-actions">
