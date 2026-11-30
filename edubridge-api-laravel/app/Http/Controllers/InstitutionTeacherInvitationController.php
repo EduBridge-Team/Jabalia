@@ -38,7 +38,7 @@ class InstitutionTeacherInvitationController extends Controller
                 'subjectLine' => 'دعوة معلم — EduBridge',
                 'heading' => 'دعوة للانضمام إلى المؤسسة',
                 'userName' => $email,
-                'intro' => 'تلقّيت دعوة للانضمام كمعلم. سجّل الدخول بحساب معلم مؤكد البريد بنفس البريد، أو أنشئ حساب معلم ثم افتح الرابط.',
+                'intro' => 'تلقّيت دعوة للانضمام كمعلم. افتح الرابط لإكمال إنشاء حسابك أو قبول الدعوة بحساب معلم موجود.',
                 'actionUrl' => $url, 'actionText' => 'قبول الدعوة',
                 'expiryText' => 'صلاحية الرابط 7 أيام.',
                 'ignoreText' => 'إذا لم تطلب هذه الدعوة فتجاهلها.',
@@ -61,7 +61,60 @@ class InstitutionTeacherInvitationController extends Controller
             : response()->json(['error' => 'الدعوة غير نشطة أو غير موجودة'], 404);
     }
 
-    public function accept(Request $request)
+
+    public function complete(Request $request)
+    {
+        $data = $request->validate([
+            'token' => ['required', 'string', 'size:64'],
+            'name' => ['required', 'string', 'min:2', 'max:150'],
+            'password' => ['required', 'string', 'min:10', 'max:128', 'confirmed'],
+        ]);
+
+        return DB::transaction(function () use ($data) {
+            $invite = DB::table('institution_teacher_invitations')
+                ->where('token_hash', hash('sha256', $data['token']))
+                ->lockForUpdate()->first();
+
+            if (!$invite || $invite->accepted_at || $invite->revoked_at || now()->gte($invite->expires_at)) {
+                return response()->json(['error' => 'الدعوة غير صالحة أو منتهية'], 422);
+            }
+
+            $email = mb_strtolower(trim($invite->email));
+            if (DB::table('users')->whereRaw('LOWER(email) = ?', [$email])->exists()) {
+                return response()->json(['error' => 'يوجد حساب بهذا البريد. سجّل الدخول به ثم اقبل الدعوة.'], 409);
+            }
+
+            $insert = [
+                'name' => trim($data['name']),
+                'email' => $email,
+                'role' => 'teacher',
+                'password_hash' => password_hash($data['password'], PASSWORD_BCRYPT, ['cost' => 12]),
+            ];
+            if (Schema::hasColumn('users', 'email_verified_at')) $insert['email_verified_at'] = now();
+            if (Schema::hasColumn('users', 'verification_status')) $insert['verification_status'] = 'pending';
+            foreach (['created_at', 'updated_at'] as $column) {
+                if (Schema::hasColumn('users', $column)) $insert[$column] = now();
+            }
+
+            $userId = DB::table('users')->insertGetId($insert);
+            DB::table('organization_user')->insert([
+                'organization_id' => $invite->organization_id,
+                'user_id' => $userId,
+                'role' => 'teacher',
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            DB::table('institution_teacher_invitations')->where('id', $invite->id)
+                ->update(['accepted_at' => now(), 'updated_at' => now()]);
+
+            return response()->json([
+                'message' => 'تم إنشاء حساب المعلم وتفعيل عضويته. يمكنك تسجيل الدخول الآن.',
+                'email' => $email,
+            ], 201);
+        });
+    }
+\n    public function accept(Request $request)
     {
         $actor = $request->attributes->get('jwt_user');
         $data = $request->validate(['token' => ['required', 'string', 'size:64']]);
