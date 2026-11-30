@@ -30,10 +30,8 @@ Route::post('/auth/register', function () {
 })->middleware('throttle:auth-register');
 Route::post('/auth/login', [AuthController::class, 'login'])
     ->middleware('throttle:auth-login');
-// Jabalia accounts are provisioned by school administration; Google self-sign-up/login is not offered.
-Route::post('/auth/google', function () {
-    return response()->json(['error' => 'تسجيل الدخول متاح بالبريد الإلكتروني وكلمة المرور للحسابات المعتمدة فقط'], 403);
-})->middleware('throttle:auth-login');
+Route::post('/auth/google', [AuthController::class, 'google'])
+    ->middleware('throttle:auth-login');
 Route::post('/auth/logout', [AuthController::class, 'logout'])
     ->middleware(['auth.jwt', 'api.abuse']);
 Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])
