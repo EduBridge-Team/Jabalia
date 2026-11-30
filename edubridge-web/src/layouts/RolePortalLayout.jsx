@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Bell, ChevronDown, Eye, EyeOff, Menu, Moon, Search, Sun, X } from 'lucide-react'
+import { Bell, ChevronDown, ChevronRight, Menu, Moon, Search, Sun, X } from 'lucide-react'
 import {
   fetchChildren,
   fetchConversations,
@@ -15,12 +15,15 @@ import { useMobileNavigation } from '../components/useMobileNavigation'
 import BrandLogo from '../components/BrandLogo/BrandLogo'
 import { activeSection, createRoleNavItems } from './rolePortalNavigation'
 import { portalSearchFor } from './portalSearch.js'
+import { useInstitution } from '../institutionContext'
 
 export default function RolePortalLayout({ children }) {
   const navigate = useNavigate()
   const location = useLocation()
   const user = getUser()
   const role = user?.role || 'parent'
+  const { slug: institutionSlug } = useInstitution()
+  const isJabalia = institutionSlug === 'jabalia'
   const roleName = ROLE_NAMES[role] || role
   const homePath = dashboardFor(user)
   const { dark, toggleTheme } = useTheme()
@@ -38,6 +41,7 @@ export default function RolePortalLayout({ children }) {
   const [unread, setUnread] = useState(0)
   const [childrenList, setChildrenList] = useState([])
   const [conversationCount, setConversationCount] = useState(0)
+  const [openNavGroup, setOpenNavGroup] = useState('home')
 
   useEffect(() => {
     const childrenRequest = role === 'parent'
@@ -142,9 +146,46 @@ export default function RolePortalLayout({ children }) {
     [childrenList, conversationCount, goToProgress, homePath, navigate, role],
   )
 
-  const navDensity = navItems.length <= 6
+  const jabaliaNavItems = useMemo(() => {
+    if (!isJabalia) return navItems
+    if (role === 'teacher') {
+      const allowed = new Set(['home', 'children', 'search', 'weekly-reports', 'case-discussions', 'conversations'])
+      return navItems.filter((item) => allowed.has(item.key))
+    }
+    if (role === 'admin') {
+      const allowed = new Set(['home', 'school-workspace', 'verifications', 'children', 'search', 'conversations'])
+      return navItems.filter((item) => allowed.has(item.key))
+    }
+    return navItems
+  }, [isJabalia, navItems, role])
+
+  const navGroups = useMemo(() => {
+    if (!isJabalia || !['teacher', 'admin'].includes(role)) return null
+    const find = (...keys) => jabaliaNavItems.filter((item) => keys.includes(item.key))
+    const groups = role === 'teacher'
+      ? [
+          { key: 'home', title: 'الرئيسية', items: find('home') },
+          { key: 'students', title: 'الطلاب', items: find('children', 'search') },
+          { key: 'followup', title: 'المتابعة والتقارير', items: find('weekly-reports', 'case-discussions') },
+          { key: 'communication', title: 'التواصل', items: find('conversations') },
+        ]
+      : [
+          { key: 'home', title: 'الرئيسية', items: find('home') },
+          { key: 'school', title: 'إدارة المدرسة والمتابعة', items: find('school-workspace', 'verifications', 'children', 'search') },
+          { key: 'communication', title: 'التواصل', items: find('conversations') },
+        ]
+    return groups.filter((group) => group.items.length > 0)
+  }, [isJabalia, jabaliaNavItems, role])
+
+  useEffect(() => {
+    if (!navGroups) return
+    const active = navGroups.find((group) => group.items.some((item) => item.key === current))
+    if (active) setOpenNavGroup(active.key)
+  }, [current, navGroups])
+
+  const navDensity = jabaliaNavItems.length <= 6
     ? 'relaxed'
-    : navItems.length <= 9
+    : jabaliaNavItems.length <= 9
       ? 'comfortable'
       : 'compact'
 
@@ -177,7 +218,37 @@ export default function RolePortalLayout({ children }) {
         </div>
 
         <nav className="pp-nav">
-          {navItems.map((navItem) => (
+          {navGroups ? navGroups.map((group) => (
+            <section className="jabalia-nav-group" key={group.key}>
+              <button
+                type="button"
+                className="jabalia-nav-group-toggle"
+                aria-expanded={openNavGroup === group.key}
+                onClick={() => setOpenNavGroup((currentGroup) => currentGroup === group.key ? '' : group.key)}
+              >
+                <span>{group.title}</span>
+                <ChevronRight size={17} className={openNavGroup === group.key ? 'is-expanded' : ''} />
+              </button>
+              {openNavGroup === group.key && (
+                <div className="jabalia-nav-group-items">
+                  {group.items.map((navItem) => (
+                    <button
+                      key={navItem.key}
+                      className={current === navItem.key ? 'active' : ''}
+                      onClick={navItem.onClick}
+                      aria-current={current === navItem.key ? 'page' : undefined}
+                      title={navItem.label}
+                      aria-label={navItem.label}
+                      disabled={navItem.disabled}
+                    >
+                      {navItem.icon}<span>{navItem.label}</span>
+                      {navItem.badge > 0 && <em>{Math.min(navItem.badge, 99)}</em>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )) : jabaliaNavItems.map((navItem) => (
             <button
               key={navItem.key}
               className={current === navItem.key ? 'active' : ''}
@@ -187,14 +258,13 @@ export default function RolePortalLayout({ children }) {
               aria-label={navItem.label}
               disabled={navItem.disabled}
             >
-              {navItem.icon}
-              <span>{navItem.label}</span>
+              {navItem.icon}<span>{navItem.label}</span>
               {navItem.badge > 0 && <em>{Math.min(navItem.badge, 99)}</em>}
             </button>
           ))}
         </nav>
 
-        <div className="pp-mobile-sidebar-tools">
+        {!isJabalia && <div className="pp-mobile-sidebar-tools">
           <div className="pp-mobile-quick-actions" aria-label="إجراءات سريعة">
             <button
               type="button"
@@ -235,7 +305,7 @@ export default function RolePortalLayout({ children }) {
               <span>{settings.assistant_visible ? 'إخفاء نور' : 'إظهار نور'}</span>
             </button>
           </div>
-        </div>
+        </div>}
 
       </aside>
 
