@@ -116,7 +116,7 @@ body.role-portal-teacher .pp-content {
 
 
 
-@media (min-width: 901px) {
+@media (min-width: 1101px) {
   body.role-portal-active:not(.role-portal-parent) .pp-sidebar {
     height: 100dvh !important;
     min-height: 0 !important;
@@ -154,7 +154,7 @@ body.role-portal-teacher .pp-content {
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .pp-toolbar {
     grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   }
@@ -170,7 +170,7 @@ body.role-portal-teacher .pp-content {
   }
 }
 
-@media (min-width: 901px) and (max-width: 1180px) {
+@media (min-width: 1101px) and (max-width: 1180px) {
   .pp-role-teacher .teacher-dashboard-grid {
     grid-template-columns: minmax(0, 1fr);
   }
