@@ -15,7 +15,7 @@
 /* Shared portal responsive rules.
    Desktop geometry lives in final-overrides.css so the sidebar has one source of truth. */
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .pp-mobile-brand {
     display: inline-flex;
   }
