@@ -153,7 +153,7 @@ export default function RolePortalLayout({ children }) {
       return navItems.filter((item) => allowed.has(item.key))
     }
     if (role === 'institution') {
-      const allowed = new Set(['home', 'school-workspace', 'teachers', 'students', 'timetable', 'attendance', 'substitutions', 'reports', 'search', 'conversations'])
+      const allowed = new Set(['home', 'schools', 'teachers', 'students', 'timetable', 'attendance', 'substitutions', 'reports', 'search', 'conversations'])
       return navItems.filter((item) => allowed.has(item.key))
     }
     if (role === 'admin') {
@@ -176,7 +176,7 @@ export default function RolePortalLayout({ children }) {
       : role === 'institution'
         ? [
             { key: 'home', title: 'الرئيسية', items: find('home') },
-            { key: 'school', title: 'إدارة المدرسة', items: find('school-workspace', 'teachers', 'students', 'timetable', 'attendance', 'substitutions') },
+            { key: 'school', title: 'إدارة المدرسة', items: find('schools', 'teachers', 'students', 'timetable', 'attendance', 'substitutions') },
             { key: 'reports', title: 'التقارير والمتابعة', items: find('reports', 'search') },
             { key: 'communication', title: 'التواصل', items: find('conversations') },
           ]
