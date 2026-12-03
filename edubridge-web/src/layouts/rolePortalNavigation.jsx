@@ -127,8 +127,7 @@ export function createRoleNavItems({
   if (role === 'institution') {
     return [
       home,
-      item('school-workspace', 'إدارة المدرسة', <School size={21} />, '/school'),
-      item('schools', 'إدارة المدارس', <School size={21} />, '/institution/schools'),
+      item('schools', 'إدارة المدرسة', <School size={21} />, '/institution/schools'),
       item('teachers', 'إدارة المعلمين', <Users size={21} />, '/institution/teachers'),
       item('students', 'إدارة الطلاب', <GraduationCap size={21} />, '/institution/students'),
       item('timetable', 'الجدول المدرسي', <CalendarDays size={21} />, '/institution/timetable'),
