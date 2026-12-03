@@ -1,7 +1,7 @@
 /* ============================================================
    Mobile portal: hamburger-only navigation and compact drawer
    ============================================================ */
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .pp-mobile-nav {
     display: none !important;
   }
@@ -193,7 +193,7 @@
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   html.role-portal-active,
   body.role-portal-active,
   body.role-portal-active #root,
