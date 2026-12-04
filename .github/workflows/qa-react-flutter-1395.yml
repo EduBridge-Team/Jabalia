@@ -2,6 +2,9 @@ name: QA React and Flutter UI isolation #1395
 
 on:
   pull_request:
+    branches:
+      - main
+      - feature/jabalia-customization-baseline
     paths:
       - '.github/workflows/qa-react-flutter-1395.yml'
       - 'edubridge-web/scripts/qa-react-browser-1395.mjs'
