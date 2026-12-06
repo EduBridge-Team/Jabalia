@@ -204,3 +204,57 @@ body.role-portal-teacher .pp-content {
     align-items: flex-start;
   }
 }
+
+
+/* Jabalia-only grouped navigation */
+.pp-shell.pp-role-teacher .jabalia-nav-group,
+.pp-shell.pp-role-admin .jabalia-nav-group,
+.pp-shell.pp-role-institution .jabalia-nav-group {
+  margin: 3px 0;
+}
+
+.pp-shell.pp-role-teacher .jabalia-nav-group-toggle,
+.pp-shell.pp-role-admin .jabalia-nav-group-toggle,
+.pp-shell.pp-role-institution .jabalia-nav-group-toggle {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 13px;
+  border: 1px solid var(--pp-line);
+  border-radius: 12px;
+  background: rgba(255,255,255,.72);
+  color: var(--pp-text);
+  font: inherit;
+  font-weight: 700;
+  text-align: right;
+  cursor: pointer;
+}
+
+.pp-shell.pp-role-teacher .jabalia-nav-group-toggle svg,
+.pp-shell.pp-role-admin .jabalia-nav-group-toggle svg,
+.pp-shell.pp-role-institution .jabalia-nav-group-toggle svg {
+  transition: transform .18s ease;
+}
+
+.pp-shell.pp-role-teacher .jabalia-nav-group-toggle svg.is-expanded,
+.pp-shell.pp-role-admin .jabalia-nav-group-toggle svg.is-expanded,
+.pp-shell.pp-role-institution .jabalia-nav-group-toggle svg.is-expanded {
+  transform: rotate(90deg);
+}
+
+.pp-shell.pp-role-teacher .jabalia-nav-group-items,
+.pp-shell.pp-role-admin .jabalia-nav-group-items,
+.pp-shell.pp-role-institution .jabalia-nav-group-items {
+  display: grid;
+  gap: 3px;
+  padding: 5px 4px 7px;
+}
+
+.pp-shell.pp-role-teacher .jabalia-nav-group-items > button,
+.pp-shell.pp-role-admin .jabalia-nav-group-items > button,
+.pp-shell.pp-role-institution .jabalia-nav-group-items > button {
+  width: 100%;
+}
