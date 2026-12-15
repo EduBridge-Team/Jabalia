@@ -105,10 +105,6 @@ export default function TopBar() {
               setOpen(false)
               navigate('/login')
             }}
-            onRegister={() => {
-              setOpen(false)
-              navigate('/register')
-            }}
             toggleTheme={toggleTheme}
           />
         )}

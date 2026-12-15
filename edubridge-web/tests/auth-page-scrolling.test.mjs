@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 
 const readStyle = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 test('auth pages do not lock the document viewport on desktop', () => {
-  const runnerCss = readStyle('../src/styles/global/noor-runner.css')
-
-  // Both login and registration add auth-page-active to html/body. Locking
-  // these elements at 100dvh cuts off form buttons on short screens and zoom.
-  assert.doesNotMatch(runnerCss, /html\.auth-page-active\s*\{/)
-  assert.doesNotMatch(runnerCss, /body\.auth-page-active\s*\{/)
-  assert.doesNotMatch(runnerCss, /body\.auth-page-active\s+#root/)
+  // The login page adds auth-page-active to html/body. Locking these
+  // elements at 100dvh cuts off form buttons on short screens and zoom.
+  const root = new URL('../src/', import.meta.url)
+  const files = readdirSync(root, { recursive: true }).filter((file) => String(file).endsWith('.css'))
+  for (const file of files) {
+    const css = readFileSync(new URL(String(file), root), 'utf8')
+    assert.doesNotMatch(css, /html\.auth-page-active\s*\{/, file)
+    assert.doesNotMatch(css, /body\.auth-page-active\s*\{/, file)
+    assert.doesNotMatch(css, /body\.auth-page-active\s+#root/, file)
+  }
 })
 
 test('auth forms retain natural page scrolling across breakpoints', () => {

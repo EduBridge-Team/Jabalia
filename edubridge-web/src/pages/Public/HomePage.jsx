@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import {
   Accessibility,
   ArrowLeft,
@@ -10,7 +10,6 @@ import {
   Heart,
   LogIn,
   School,
-  Sparkles,
   Users,
 } from 'lucide-react'
 import { getToken, getUser } from '../../api'
@@ -18,12 +17,8 @@ import Footer from '../../components/Footer'
 import BrandLogo from '../../components/BrandLogo/BrandLogo'
 import { dashboardFor } from '../../roleRoutes'
 import { useInstitution } from '../../institutionContext'
-import HomeSections from './HomeSections'
 import '../../homepage-reference.css'
 
-const HERO_TITLE_LINE_ONE = 'تعليم دامج للطلبة'
-const HERO_TITLE_LINE_TWO = 'ذوي الهمم'
-const HERO_TITLE = `${HERO_TITLE_LINE_ONE} ${HERO_TITLE_LINE_TWO}`
 const JABALIA_LOGO = '/jabalia-logo.webp'
 
 const INSTITUTION_FEATURES = [
@@ -43,14 +38,14 @@ const INSTITUTION_FEATURES = [
     text: 'تنظيم الحصص والغيابات والبدائل ضمن جدول مركزي.',
   },
   {
-    Icon: BookOpen,
-    title: 'المناهج والدروس',
-    text: 'تنظيم المحتوى التعليمي وربطه بالصفوف والوحدات والدروس.',
+    Icon: Users,
+    title: 'المعلمون والطلاب',
+    text: 'حسابات المعلمين يديرها مدير المدرسة، مع ملفات الطلاب وتوزيعهم على الشعب.',
   },
   {
-    Icon: Sparkles,
-    title: 'نور للمعلمين',
-    text: 'مساندة ذكية لإعداد محتوى بصري وتكييف الدروس انطلاقاً من المنهاج المعتمد.',
+    Icon: BookOpen,
+    title: 'التقارير والمتابعة',
+    text: 'تقارير الحضور والمتابعة اليومية من بيانات المدرسة الفعلية.',
   },
   {
     Icon: Hand,
@@ -60,11 +55,10 @@ const INSTITUTION_FEATURES = [
 ]
 
 function InstitutionHome({ institution, loggedIn, navigate, user }) {
-  const displayName = institution?.settings?.display_name || institution?.name || 'المؤسسة التعليمية'
+  const displayName = institution?.settings?.display_name || institution?.name || 'جمعية جباليا للتأهيل'
   const loginTitle = institution?.settings?.login_title || 'النظام الإلكتروني الذكي لإدارة المدرسة والتعليم البصري'
   const loginSubtitle = institution?.settings?.login_subtitle || 'بدعم من منصة EduBridge'
-  const isJabalia = institution?.slug === 'jabalia'
-  const institutionLogo = institution?.logo_url || (isJabalia ? JABALIA_LOGO : null)
+  const institutionLogo = institution?.logo_url || JABALIA_LOGO
 
   return (
     <div className="institution-home" dir="rtl">
@@ -159,60 +153,7 @@ export default function HomePage() {
   const user = getUser()
   const { institution } = useInstitution()
 
-  if (institution) {
-    return <InstitutionHome institution={institution} loggedIn={loggedIn} navigate={navigate} user={user} />
-  }
-
-  return (
-    <div className="landing new-landing reference-home" dir="rtl">
-      <section className="home-hero reference-hero">
-
-        <div className="home-hero-copy">
-          <span className="hero-kicker">منصة متخصصة في التعليم الدامج وصعوبات التعلّم</span>
-          <h1 className="hero-static-title" aria-label={HERO_TITLE}>
-            {HERO_TITLE_LINE_ONE}<br />
-            <span>{HERO_TITLE_LINE_TWO}</span>
-          </h1>
-          <p>
-            EduBridge منصة تعليمية تدعم الطلبة ذوي الهمم وصعوبات التعلّم، وتساعد المعلم والمختص والأسرة على تكييف الأنشطة ومتابعة تقدّم كل طفل وفق احتياجاته.
-          </p>
-
-          <div className="hero-actions">
-            <button className="btn hero-primary" onClick={() => navigate(loggedIn ? dashboardFor(user) : '/register')}>
-              ابدأ رحلتك الآن <ArrowLeft size={18} />
-            </button>
-            <Link className="btn outline" to="/#inclusion">اكتشف ما يميزنا <ArrowLeft size={18} /></Link>
-          </div>
-
-          <div className="hero-promises">
-            <span><BookOpen size={18} /> تكييف الدروس</span>
-            <span><Heart size={18} /> دعم المعلم والمختص</span>
-            <span><Accessibility size={18} /> تعلّم بصري ووصول أسهل</span>
-          </div>
-        </div>
-
-        <div className="reference-hero-art" aria-label="طفل يتعلم مع EduBridge">
-          <img
-            className="reference-hero-image"
-            src="/edubridge-hero-classroom-hq.webp"
-            srcSet="/edubridge-hero-classroom-mobile.webp 836w, /edubridge-hero-classroom-hq.webp 1672w"
-            sizes="(max-width: 780px) calc(100vw - 52px), (max-width: 1280px) 50vw, 640px"
-            alt="طلاب متنوعون يتعلمون مع معلمة باستخدام جهاز لوحي في بيئة تعليمية دامجة"
-            width="1672"
-            height="941"
-            decoding="async"
-            fetchPriority="high"
-            onError={(event) => {
-              event.currentTarget.onerror = null
-              event.currentTarget.removeAttribute('srcset')
-              event.currentTarget.src = '/edubridge-hero-inclusive-edu.webp'
-            }}
-          />
-        </div>
-      </section>
-
-      <HomeSections loggedIn={loggedIn} navigate={navigate} user={user} />
-      <Footer />
-    </div>
-  )
+  // This deployment serves Jabalia only: always render the institution home,
+  // even when the institution context request fails or is still loading.
+  return <InstitutionHome institution={institution} loggedIn={loggedIn} navigate={navigate} user={user} />
 }

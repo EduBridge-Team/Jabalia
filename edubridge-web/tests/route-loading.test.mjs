@@ -52,12 +52,25 @@ function renderRoute(path, role, verified = true) {
 }
 
 test('public and auth pages resolve lazy modules on direct entry', async () => {
-  for (const path of ['/', '/about', '/login', '/register', '/forgot-password', '/reset-password']) {
+  for (const path of ['/', '/login', '/forgot-password', '/reset-password']) {
     const html = await renderRoute(path)
     assert.ok(html.length > 100, `${path} renders content`)
     assert.ok(!html.includes('جارِ تحميل الصفحة'), `${path} resolves its loading state`)
     assert.ok(!html.includes('تعذّر تحميل الصفحة'), `${path} has no chunk error`)
   }
+})
+
+test('public registration and the EduBridge marketing page are not served', async () => {
+  for (const path of ['/register', '/about']) {
+    const html = await renderRoute(path)
+    assert.ok(!html.includes('إنشاء حساب'), `${path} must not offer account creation`)
+    assert.ok(!html.includes('auth-page-register'), `${path} must not render a registration form`)
+  }
+  const login = await renderRoute('/login')
+  assert.ok(!login.includes('/register'), 'login must not link to registration')
+  assert.ok(!login.includes('teacher01@'), 'login must not show sample identifiers')
+  assert.ok(!login.includes('معرّف الدخول الداخلي'), 'login must not mention internal identifiers')
+  assert.ok(!login.includes('للحساب الداخلي'), 'login must not show internal-account hints')
 })
 
 test('each role dashboard resolves inside its existing portal shell', async () => {

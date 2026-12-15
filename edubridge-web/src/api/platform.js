@@ -184,48 +184,6 @@ export function addConsultationNote(id, content) {
   });
 }
 
-// ===== نور — المساعد الذكي (المسار محمي بالتوكن) =====
-export function askAssistant(messages, context) {
-  const recent = messages.slice(-12);
-  return request("/assistant/chat", {
-    method: "POST",
-    body: JSON.stringify({
-      messages: recent,
-      ...(context ? { context: context.slice(0, 1200) } : {}),
-    }),
-  });
-}
-
-// Review-only Noor tools: the student authorization is rechecked by Laravel.
-export function createNoorActivityDraft(childId, topic, durationMinutes) {
-  return request(`/assistant/students/${encodeURIComponent(childId)}/draft-activity`, {
-    method: 'POST',
-    body: JSON.stringify({ topic, duration_minutes: durationMinutes }),
-  });
-}
-
-export function createNoorSessionDraft(childId, goal, durationMinutes) {
-  return request(`/assistant/students/${encodeURIComponent(childId)}/draft-session`, {
-    method: 'POST',
-    body: JSON.stringify({ goal, duration_minutes: durationMinutes }),
-  });
-}
-
-// Noor vision: only explicitly selected images are transmitted; no permanent upload.
-export async function analyzeNoorImage(image, question) {
-  const body = new FormData();
-  body.append('image', image);
-  body.append('question', question);
-  const response = await fetch(`${BASE_URL}/assistant/vision/analyze`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'X-EduBridge-Client': 'web' },
-    body,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || data.message || 'تعذّر تحليل الصورة.');
-  return data;
-}
 
 // ===== المحادثات بين مستخدمي المنصة =====
 export function fetchConversationUsers() {

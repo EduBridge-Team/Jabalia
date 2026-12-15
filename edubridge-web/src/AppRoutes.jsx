@@ -17,14 +17,12 @@ const SchoolWorkspacePage = lazy(() => import('./pages/Dashboards/SchoolWorkspac
 const SchoolInvitationPage = lazy(() => import('./pages/Dashboards/SchoolInvitationPage'))
 const LoginPage = lazy(() => import('./pages/Auth/LoginPage'))
 const SchoolAccountSetupPage = lazy(() => import('./pages/Auth/SchoolAccountSetupPage'))
-const RegisterPage = lazy(() => import('./pages/Auth/RegisterPage'))
 const ForgotPasswordPage = lazy(() => import('./pages/Auth/ForgotPasswordPage'))
 const ResetPasswordPage = lazy(() => import('./pages/Auth/ResetPasswordPage'))
 const ChildrenPage = lazy(() => import('./pages/Children/ChildrenPage'))
 const ChildLessonsPage = lazy(() => import('./pages/Children/ChildLessonsPage'))
 const ChildProgressPage = lazy(() => import('./pages/Children/ChildProgressPage'))
 const LessonsPage = lazy(() => import('./pages/Learning/LessonsPage'))
-const AboutPage = lazy(() => import('./pages/Public/AboutPage'))
 const AdminPage = lazy(() => import('./pages/Dashboards/Admin/AdminPage'))
 const TeacherDashboard = lazy(() => import('./pages/Dashboards/Teacher/TeacherDashboard'))
 const SpecialistDashboard = lazy(() => import('./pages/Dashboards/SpecialistDashboard'))
@@ -83,12 +81,6 @@ function DashboardRedirect() {
   return <Navigate to={dashboardFor(getUser())} replace />
 }
 
-function RegistrationRoute() {
-  const { slug } = useInstitution()
-  if (slug === 'jabalia') return <Navigate to="/login" replace />
-  return <GuestOnly><RegisterPage /></GuestOnly>
-}
-
 function JabaliaFeatureGuard({ feature, children }) {
   const { slug } = useInstitution()
   const role = getUser()?.role
@@ -139,11 +131,12 @@ export default function AppRoutes() {
           <Route path="/school/invitation" element={<Page><SchoolInvitationPage /></Page>} />
           <Route path="/school-account/setup" element={<Page><SchoolAccountSetupPage /></Page>} />
           <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
-          <Route path="/register" element={<RegistrationRoute />} />
+          {/* Accounts are provisioned by the school director only; public sign-up does not exist. */}
+          <Route path="/register" element={<Navigate to="/login" replace />} />
           <Route path="/forgot-password" element={<GuestOnly><ForgotPasswordPage /></GuestOnly>} />
           <Route path="/reset-password" element={<GuestOnly><ResetPasswordPage /></GuestOnly>} />
           <Route path="/dashboard" element={<DashboardRedirect />} />
-          <Route path="/about" element={<Page><AboutPage /></Page>} />
+          <Route path="/about" element={<Navigate to="/" replace />} />
           <Route path="/" element={<HomeRedirect />} />
 
           <Route path="/student" element={<RolePage roles={['student']}><StudentDashboard /></RolePage>} />

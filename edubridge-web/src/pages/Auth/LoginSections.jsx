@@ -1,90 +1,70 @@
 import AuthVisual from './AuthVisual'
-import { Link } from 'react-router-dom'
 import PasswordField from './PasswordField'
-import BrandLogo from '../../components/BrandLogo/BrandLogo'
 import { useInstitution } from '../../institutionContext'
 
 const JABALIA_LOGO = '/jabalia-logo.webp'
+const DEFAULT_DISPLAY_NAME = 'جمعية جباليا للتأهيل'
 
 export function LoginVisual() {
   return <AuthVisual />
 }
 
+// Jabalia sign-in: only the school director and teachers have accounts, and
+// every account is provisioned by the director. The card therefore offers no
+// registration, social sign-in, sample identifiers or self-service hints.
 export function LoginCard({
   email,
   error,
-  googleReady,
-  googleRole,
   loading,
-  notice,
   onEmailChange,
-  onGoogleRoleChange,
   onPasswordChange,
-  onResendVerification,
   onSubmit,
   password,
   successIsError,
   successMsg,
 }) {
-  const googleEnabled = Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID)
   const { institution } = useInstitution()
-  const displayName = institution?.settings?.display_name || institution?.name
-  const loginTitle = institution?.settings?.login_title
-  const loginSubtitle = institution?.settings?.login_subtitle
-  const isInstitutionPortal = Boolean(institution)
-  const isJabalia = institution?.slug === 'jabalia'
-  const institutionLogo = institution?.logo_url || (institution?.slug === 'jabalia' ? JABALIA_LOGO : null)
+  const displayName = institution?.settings?.display_name || institution?.name || DEFAULT_DISPLAY_NAME
+  const loginTitle = institution?.settings?.login_title || 'تسجيل الدخول'
+  const institutionLogo = institution?.logo_url || JABALIA_LOGO
 
   return (
-    <div className={`auth-card auth-card-branded${isInstitutionPortal ? ' institution-login-card' : ''}`}>
-      {institution ? (
-        <div className="institution-brand-badge" aria-label={`بوابة ${displayName}`}>
-          <div className="institution-brand-badge-text">
-            <strong>{displayName}</strong>
-            <span>{loginSubtitle || 'بدعم من منصة EduBridge'}</span>
-          </div>
-          <div className="institution-platform-mark">
-            {institutionLogo ? (
-              <img className="institution-brand-badge-logo" src={institutionLogo} alt={`شعار ${displayName}`} />
-            ) : (
-              <BrandLogo className="institution-platform-logo" />
-            )}
-          </div>
+    <div className="auth-card auth-card-branded institution-login-card" dir="rtl">
+      <div className="institution-brand-badge" aria-label={`بوابة ${displayName}`}>
+        <div className="institution-brand-badge-text">
+          <strong>{displayName}</strong>
+          <span>بوابة المدرسة</span>
         </div>
-      ) : (
-        <BrandLogo className="auth-brand-logo" />
-      )}
-      <h1 className="auth-welcome-title">{loginTitle || 'أهلاً بعودتك'}</h1>
-      <p className="auth-welcome-copy">{institution ? 'سجّل الدخول إلى بوابة المؤسسة' : 'سجّل الدخول لمتابعة رحلة التعلّم'}</p>
+        <div className="institution-platform-mark">
+          <img className="institution-brand-badge-logo" src={institutionLogo} alt={`شعار ${displayName}`} />
+        </div>
+      </div>
+      <h1 className="auth-welcome-title">{loginTitle}</h1>
+      <p className="auth-welcome-copy">الدخول متاح لمدير المدرسة والمعلمين.</p>
 
       {successMsg && (
         <div className={successIsError ? 'error-box' : 'success-box'} role={successIsError ? 'alert' : 'status'}>
           {successMsg}
         </div>
       )}
-      {notice && <div className="success-box" role="status">{notice}</div>}
 
       <form className="auth-login-form" onSubmit={onSubmit}>
         <div className="auth-field">
-          <label htmlFor="email">{isJabalia ? 'البريد الإلكتروني' : 'البريد الإلكتروني أو معرّف الدخول الداخلي'}</label>
+          <label htmlFor="email">البريد الإلكتروني</label>
           <input
             id="email"
             type="email"
             dir="ltr"
-            placeholder={isJabalia ? '' : isInstitutionPortal ? "teacher01@jabalia.edubridge" : "name@example.com"}
             value={email}
             onChange={(e) => onEmailChange(e.target.value)}
             required
             autoComplete="username"
+            inputMode="email"
           />
         </div>
 
         <div className="auth-field">
-          <div className="auth-label-row">
-            <label htmlFor="password">كلمة المرور</label>
-            {isInstitutionPortal ? (!isJabalia && <span>للحساب الداخلي، اطلب إعادة التعيين من الإدارة.</span>) : <Link to="/forgot-password">نسيت كلمة المرور؟</Link>}
-          </div>
-
+          <label htmlFor="password">كلمة المرور</label>
           <PasswordField
             id="password"
             value={password}
@@ -101,60 +81,9 @@ export function LoginCard({
         </button>
       </form>
 
-      {!isInstitutionPortal && <button
-        type="button"
-        className="auth-secondary-action"
-        onClick={onResendVerification}
-        disabled={loading}
-      >
-        إعادة إرسال رسالة تأكيد البريد
-      </button>}
-
-      {isInstitutionPortal && (
-        <p className="institution-login-note">
-          الدخول مخصص للحسابات المعتمدة من المؤسسة. لطلب حساب أو تعديل الصلاحيات تواصل مع إدارة المؤسسة.
-        </p>
-      )}
-
-      {googleEnabled && !isInstitutionPortal && (
-        <div className="auth-provider-section">
-          <div className="auth-divider"><span>أو</span></div>
-          <div className="auth-provider-panel">
-            <div className="auth-provider-heading">
-              <strong>المتابعة باستخدام Google</strong>
-              <span>للحساب الجديد اختر نوع الحساب قبل المتابعة.</span>
-            </div>
-            <div className="auth-field">
-              <label htmlFor="google-role">نوع الحساب</label>
-              <select
-                id="google-role"
-                value={googleRole}
-                onChange={(e) => onGoogleRoleChange(e.target.value)}
-                disabled={loading}
-              >
-                <option value="parent">ولي أمر</option>
-                <option value="teacher">معلّم</option>
-                <option value="specialist">مختص</option>
-              </select>
-              <p className="auth-field-hint">
-                إذا كان حسابك موجوداً مسبقاً فسيتم استخدام دوره الحالي ولن يتغير.
-              </p>
-            </div>
-            <div
-              id="google-signin-button"
-              className={`google-btn-shell${googleReady ? ' is-ready' : ''}`}
-              aria-hidden={!googleReady}
-            />
-            {!googleReady && <div className="auth-google-loading">جارِ تحميل Google…</div>}
-          </div>
-        </div>
-      )}
-
-      {!isInstitutionPortal && (
-        <Link className="link-btn" to="/register">
-          ليس لديك حساب؟ <strong>أنشئ حساباً جديداً</strong>
-        </Link>
-      )}
+      <p className="institution-login-note">
+        لا يمكن إنشاء حساب من هذه الصفحة. لإنشاء حساب معلم أو استعادة كلمة المرور تواصل مع مدير المدرسة.
+      </p>
     </div>
   )
 }
