@@ -10,3 +10,4 @@
 |---|---|---|---|
 | [0001](0001-director-and-teacher-accounts-only.md) | حسابات المدير والمعلم فقط | Accepted | 2026-12-15 |
 | [0002](0002-remove-noor-and-voice-commands.md) | إزالة نور والأوامر الصوتية من بوابة جباليا | Accepted | 2026-12-15 |
+| [0003](0003-institution-account-as-operational-school-director.md) | ربط حساب المؤسسة بتكليف مدير المدرسة التشغيلي | Proposed | 2026-12-15 |
