@@ -33,14 +33,34 @@ class InstitutionDirectorDirectoryController extends Controller
             return response()->json(['error' => 'School not found'], 404);
         }
         $data = $this->validatedProfile($request);
-        return DB::transaction(function () use ($request, $school, $data) {
+        $link = Validator::make($request->all(), [
+            'identity_user_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+        ])->validate();
+        $identityUserId = isset($link['identity_user_id']) ? (int) $link['identity_user_id'] : null;
+
+        return DB::transaction(function () use ($request, $school, $data, $identityUserId) {
             DB::table('schools')->where('id', $school)->lockForUpdate()->first();
             if ($this->duplicateEmail($school, $data['email'])) {
                 return response()->json(['errors' => ['email' => ['Email already registered for this school']]], 422);
             }
+
+            if ($identityUserId !== null) {
+                // Jabalia's director is the verified institution owner account,
+                // not a second dedicated school_director identity. Link only an
+                // existing, verified owner of this exact active organization.
+                $identity = $this->verifiedInstitutionDirectorIdentity($identityUserId, $school);
+                if (!$identity || mb_strtolower(trim((string) $identity->email)) !== $data['email']) {
+                    return response()->json(['error' => 'Verified Jabalia institution identity unavailable'], 409);
+                }
+                if (DB::table('school_management_assignments')->where('user_id', $identityUserId)
+                    ->where('role', 'director')->whereNull('ends_at')->exists()) {
+                    return response()->json(['error' => 'Director already has an active school appointment'], 409);
+                }
+            }
+
             $actorId = $request->attributes->get('jwt_user')->id;
             $id = DB::table('institution_director_profiles')->insertGetId(array_merge($data, [
-                'school_id' => $school, 'identity_user_id' => null,
+                'school_id' => $school, 'identity_user_id' => $identityUserId,
                 'created_by' => $actorId, 'updated_by' => $actorId,
                 'created_at' => now(), 'updated_at' => now(),
             ]));
@@ -133,19 +153,23 @@ class InstitutionDirectorDirectoryController extends Controller
                 return response()->json(['error' => 'Director appointment state needs reconciliation'], 409);
             }
 
-            // The only supported way to create a dedicated director identity
-            // is a verified invitation. Existing unrelated user roles cannot
-            // be promoted through profile or assignment APIs.
+            // Jabalia's approved director account is an existing institution
+            // owner/admin with active membership. Dedicated school_director
+            // accounts remain supported only through the verified invitation flow.
             if ($profile->identity_user_id === null) {
-                return response()->json(['error' => 'Director invitation activation is required'], 409);
+                return response()->json(['error' => 'Director identity must be verified and linked'], 409);
             }
             $account = DB::table('users')->where('id', $profile->identity_user_id)
                 ->lockForUpdate()->first();
-            if (!$account || $account->role !== 'school_director'
-                || mb_strtolower(trim((string) $account->email)) !== $profile->email
-                || empty($account->email_verified_at)
-                || (property_exists($account, 'verification_status')
-                    && !in_array($account->verification_status, ['verified', 'approved'], true))) {
+            $verified = $account
+                && mb_strtolower(trim((string) $account->email)) === $profile->email
+                && !empty($account->email_verified_at)
+                && (!property_exists($account, 'verification_status')
+                    || in_array($account->verification_status, ['verified', 'approved'], true));
+            $isDedicatedDirector = $verified && $account->role === 'school_director';
+            $isInstitutionDirector = $verified
+                && $this->hasActiveInstitutionDirectorMembership($account, $school);
+            if (!$isDedicatedDirector && !$isInstitutionDirector) {
                 return response()->json(['error' => 'Verified director identity unavailable'], 409);
             }
             // Locking the verified user's row also prevents concurrent school
@@ -273,6 +297,38 @@ class InstitutionDirectorDirectoryController extends Controller
             return [false, null];
         }
         return [true, $live];
+    }
+
+    private function verifiedInstitutionDirectorIdentity(int $userId, int $school): ?object
+    {
+        $account = DB::table('users')->where('id', $userId)->lockForUpdate()->first();
+        if (!$account || $account->role !== 'institution'
+            || empty($account->email_verified_at)
+            || (property_exists($account, 'verification_status')
+                && !in_array($account->verification_status, ['verified', 'approved'], true))
+            || !$this->hasActiveInstitutionDirectorMembership($account, $school)) {
+            return null;
+        }
+
+        return $account;
+    }
+
+    private function hasActiveInstitutionDirectorMembership(object $account, int $school): bool
+    {
+        if (($account->role ?? null) !== 'institution') return false;
+
+        $organizationId = DB::table('schools')->where('id', $school)->value('organization_id');
+        if (!$organizationId) return false;
+
+        return DB::table('organization_user as membership')
+            ->join('organizations as organization', 'organization.id', '=', 'membership.organization_id')
+            ->where('organization.id', $organizationId)
+            ->where('organization.slug', 'jabalia')
+            ->where('organization.is_active', true)
+            ->where('membership.user_id', $account->id)
+            ->where('membership.is_active', true)
+            ->whereIn('membership.role', ['owner', 'admin', 'school_admin'])
+            ->exists();
     }
 
     private function authorized(Request $request): bool
