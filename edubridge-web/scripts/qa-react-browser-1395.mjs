@@ -108,30 +108,31 @@ try {
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
   await page.goto(origin + '/login', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: 'أهلاً بعودتك' }).waitFor();
+  await page.getByRole('heading', { name: 'تسجيل الدخول' }).waitFor();
   assert.equal(await page.locator('html').getAttribute('dir'), 'rtl');
+  assert.equal(await page.locator('a[href="/register"], button:has-text("إنشاء حساب")').count(), 0, 'Login offers no registration');
+  assert.equal(await page.locator('text=teacher01@').count(), 0, 'Login shows no sample identifier');
   await page.locator('#email').fill('synthetic-ui@example.test');
   await page.locator('#password').fill('SyntheticFakePass!');
   await page.locator('form.auth-login-form').getByRole('button', { name: 'تسجيل الدخول' }).click();
 
   await page.waitForURL('**/institution', { timeout: 15000 });
-  await page.getByRole('button', { name: 'إدارة المدارس' }).first().click();
-  await page.waitForURL('**/institution/schools', { timeout: 15000 });
-  await page.getByRole('heading', { name: 'QA Institution' }).waitFor();
+  await page.getByRole('heading', { name: 'ملخص المدرسة' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'إدارة المدارس' }).count(), 0, 'No multi-school menu');
+  assert.equal(await page.getByRole('button', { name: /نور/ }).count(), 0, 'No Noor');
+  const academicGroup = page.locator('.jabalia-nav-group-toggle', { hasText: 'الشؤون الأكاديمية' });
+  await academicGroup.click();
+  assert.equal(await academicGroup.getAttribute('aria-expanded'), 'true');
+  await page.locator('#portal-navigation').getByRole('button', { name: 'الصفوف والشعب والمواد' }).click();
+  await page.waitForURL('**/institution/academic', { timeout: 15000 });
+  await page.getByRole('heading', { name: 'الصفوف والشعب والمواد' }).waitFor();
   await page.getByRole('heading', { name: 'إعداد الهيكل الأكاديمي' }).waitFor();
-  const directorA = page.getByRole('heading', { name: /مدير المدرسة.*QA School A/ });
-  await directorA.waitFor();
-  await directorA.locator('..').getByText('QA Director A', { exact: false }).waitFor();
-  console.log('PASS: React institution login, school A, and director A rendered');
+  console.log('PASS: React director login, grouped menu and academic structure page rendered');
 
-  await page.getByRole('button', { name: /QA School B/ }).click();
-  const directorB = page.getByRole('heading', { name: /مدير المدرسة.*QA School B/ });
-  await directorB.waitFor();
-  await directorB.locator('..').getByText('لم يُكلّف مدير بعد.').waitFor();
-  assert.equal(await directorB.locator('..').getByText('QA Director A').count(), 0);
-  await page.getByRole('heading', { name: 'إعداد الهيكل الأكاديمي' }).waitFor();
-  await page.screenshot({ path: screenshots + '/institution-schools-desktop.png', fullPage: true });
-  console.log('PASS: React school switch shows isolated UI data and academic forms');
+  await page.goto(origin + '/institution/schools', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL('**/institution', { timeout: 15000 });
+  await page.screenshot({ path: screenshots + '/institution-desktop.png', fullPage: true });
+  console.log('PASS: removed multi-school page redirects to the director home');
 
   const mobile = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -144,7 +145,7 @@ try {
   const mobilePage = await mobile.newPage();
   mobilePage.on('pageerror', (error) => pageErrors.push(error.message));
   await mobilePage.goto(origin + '/login', { waitUntil: 'domcontentloaded' });
-  await mobilePage.getByRole('heading', { name: 'أهلاً بعودتك' }).waitFor();
+  await mobilePage.getByRole('heading', { name: 'تسجيل الدخول' }).waitFor();
   await mobilePage.locator('#email').waitFor();
   const widths = await mobilePage.evaluate(() => ({
     page: document.documentElement.scrollWidth,
@@ -153,6 +154,25 @@ try {
   assert.ok(widths.page <= widths.viewport + 8, 'Mobile login has horizontal overflow');
   await mobilePage.screenshot({ path: screenshots + '/login-mobile.png', fullPage: true });
   console.log('PASS: React RTL and 390px mobile login rendering');
+
+  await mobilePage.locator('#email').fill('synthetic-ui@example.test');
+  await mobilePage.locator('#password').fill('SyntheticFakePass!');
+  await mobilePage.locator('form.auth-login-form').getByRole('button', { name: 'تسجيل الدخول' }).click();
+  await mobilePage.waitForURL('**/institution', { timeout: 15000 });
+  const menuButton = mobilePage.locator('button.pp-menu-button');
+  await menuButton.waitFor();
+  await menuButton.click();
+  await mobilePage.locator('#portal-navigation.is-open').waitFor();
+  await mobilePage.locator('#portal-navigation .pp-drawer-close').click();
+  await mobilePage.locator('#portal-navigation.is-open').waitFor({ state: 'detached' });
+  await mobilePage.waitForFunction(() => {
+    const rect = document.querySelector('#portal-navigation').getBoundingClientRect();
+    return rect.left >= window.innerWidth - 1 || rect.right <= 1;
+  }, null, { timeout: 5000 });
+  const portalWidths = await mobilePage.evaluate(() => ({ page: document.documentElement.scrollWidth, viewport: window.innerWidth }));
+  assert.ok(portalWidths.page <= portalWidths.viewport + 1, 'Mobile portal has horizontal overflow');
+  await mobilePage.screenshot({ path: screenshots + '/institution-mobile.png', fullPage: true });
+  console.log('PASS: 390px director portal uses the drawer without horizontal overflow');
 
   assert.deepEqual(unexpectedApi, [], 'Unexpected API requests in mocked UI flow');
   assert.deepEqual(pageErrors, [], 'Uncaught browser exceptions');
