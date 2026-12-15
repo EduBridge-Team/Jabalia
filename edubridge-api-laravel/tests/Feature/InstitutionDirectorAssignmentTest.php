@@ -150,6 +150,68 @@ class InstitutionDirectorAssignmentTest extends TestCase
         )->status();
     }
 
+    public function test_verified_jabalia_institution_owner_can_be_linked_and_appointed_as_director(): void
+    {
+        DB::table('users')->where('id', 10)->update(['email_verified_at' => now()]);
+
+        $profile = app(InstitutionDirectorDirectoryController::class)->store(
+            $this->req([
+                'name' => 'Official Institution Director',
+                'email' => 'owner@example.test',
+                'phone' => '',
+                'qualification' => '',
+                'experience_years' => 0,
+                'identity_user_id' => 10,
+            ]),
+            'jabalia',
+            1
+        );
+
+        $this->assertSame(201, $profile->status());
+        $profileId = (int) $profile->getData(true)['director']['id'];
+        $this->assertSame(10, (int) DB::table('institution_director_profiles')
+            ->where('id', $profileId)->value('identity_user_id'));
+
+        $assignment = $this->assign($profileId);
+        $this->assertSame(201, $assignment->status());
+        $this->assertSame(10, (int) DB::table('school_management_assignments')
+            ->where('school_id', 1)->where('role', 'director')->whereNull('ends_at')
+            ->value('user_id'));
+        $this->assertSame(200, $this->authenticated($this->token(10)));
+    }
+
+    public function test_institution_director_link_requires_verified_email_and_active_membership_in_same_organization(): void
+    {
+        $controller = app(InstitutionDirectorDirectoryController::class);
+
+        $unverified = $controller->store(
+            $this->req([
+                'name' => 'Unverified Owner',
+                'email' => 'owner@example.test',
+                'experience_years' => 0,
+                'identity_user_id' => 10,
+            ]),
+            'jabalia',
+            1
+        );
+        $this->assertSame(409, $unverified->status());
+
+        DB::table('users')->where('id', 11)->update(['email_verified_at' => now()]);
+        $foreignOwner = $controller->store(
+            $this->req([
+                'name' => 'Foreign Owner',
+                'email' => 'foreign@example.test',
+                'experience_years' => 0,
+                'identity_user_id' => 11,
+            ]),
+            'jabalia',
+            1
+        );
+        $this->assertSame(409, $foreignOwner->status());
+        $this->assertSame(0, DB::table('institution_director_profiles')
+            ->whereIn('identity_user_id', [10, 11])->count());
+    }
+
     public function test_new_verified_director_assignment_grants_access_and_records_actor(): void
     {
         $response = $this->assign(101);
