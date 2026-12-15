@@ -35,7 +35,7 @@
   width: 100%;
   min-height: 46px;
   display: grid;
-  grid-template-columns: 19px minmax(0, 1fr) auto 17px;
+  grid-template-columns: 19px minmax(0, 1fr) auto 17px !important;
   align-items: center;
   gap: 10px;
   padding: 9px 12px;
@@ -82,9 +82,15 @@
   transition: transform .18s ease;
 }
 
-/* RTL: the chevron points left when closed and down when open. */
-.pp-shell .jabalia-nav-chevron.is-expanded {
-  transform: rotate(-90deg);
+/* RTL: the chevron points left (reading direction) when closed, down when open.
+   role-layout.css rotates expanded icons by +90deg; override it explicitly. */
+.pp-shell .pp-nav .jabalia-nav-group-toggle svg.jabalia-nav-chevron {
+  grid-column: 4;
+  transform: none !important;
+}
+
+.pp-shell .pp-nav .jabalia-nav-group-toggle svg.jabalia-nav-chevron.is-expanded {
+  transform: rotate(-90deg) !important;
 }
 
 .pp-shell .jabalia-nav-group-items {
