@@ -315,6 +315,8 @@ class InstitutionDirectorDirectoryController extends Controller
 
     private function hasActiveInstitutionDirectorMembership(object $account, int $school): bool
     {
+        if (($account->role ?? null) !== 'institution') return false;
+
         $organizationId = DB::table('schools')->where('id', $school)->value('organization_id');
         if (!$organizationId) return false;
 
