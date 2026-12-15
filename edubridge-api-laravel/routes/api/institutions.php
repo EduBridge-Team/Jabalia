@@ -168,6 +168,11 @@ Route::prefix('/institutions/{organizationSlug}')
 
 // Jabalia classroom teachers may work ONLY on their active, explicitly
 // assigned homeroom section. No generic school-wide attendance grant.
+// A Jabalia teacher reads only their own weekly periods and substitutions.
+Route::get('/institutions/{organizationSlug}/my-timetable', [\App\Http\Controllers\JabaliaTeacherTimetableController::class, 'index'])
+    ->where(['organizationSlug' => '[a-z0-9][a-z0-9-]{1,79}'])
+    ->middleware(['organization.member:teacher', 'throttle:60,1']);
+
 Route::prefix('/institutions/{organizationSlug}/homeroom')
     ->where(['organizationSlug' => '[a-z0-9][a-z0-9-]{1,79}'])
     ->middleware('organization.member:teacher')

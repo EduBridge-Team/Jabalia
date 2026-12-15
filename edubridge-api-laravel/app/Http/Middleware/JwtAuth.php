@@ -94,6 +94,15 @@ class JwtAuth
                 ], 401);
             }
 
+            // Jabalia: a token stops working as soon as the account is no longer
+            // the active director or an active teacher member.
+            if (\App\Support\JabaliaAccountPolicy::refusal($account) !== null) {
+                return response()->json([
+                    'error' => 'هذا الحساب غير مخوّل بالدخول إلى بوابة المدرسة.',
+                    'code' => 'SESSION_INVALID',
+                ], 401);
+            }
+
             if (InstitutionInternalSession::requiresPasswordChange((int) $account->id)
                 && !$request->is('api/me/password', 'api/me', 'api/auth/logout')) {
                 return response()->json(['error' => 'يجب تغيير كلمة المرور الأولية أولاً', 'code' => 'PASSWORD_CHANGE_REQUIRED'], 403);

@@ -55,6 +55,13 @@ trait AuthGoogleActions
             }
             $isNewUser = false;
 
+            if (\App\Support\JabaliaAccountPolicy::refusal($user) !== null) {
+                return response()->json([
+                    'error' => 'هذا الحساب غير مخوّل بالدخول إلى بوابة المدرسة. تواصل مع مدير المدرسة.',
+                    'code' => 'ACCOUNT_NOT_PERMITTED',
+                ], 403);
+            }
+
             try {
                 $token = $this->issueToken($user);
             } catch (\RuntimeException $e) {
