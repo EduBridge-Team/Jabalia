@@ -16,6 +16,9 @@ return [
 
     'organization_slug' => env('JABALIA_ORGANIZATION_SLUG', 'jabalia'),
 
+    // Features answered with 404 by the jabalia.disabled middleware (ADR 0002).
+    'disabled_features' => array_values(array_filter(array_map('trim', explode(',', (string) env('JABALIA_DISABLED_FEATURES', 'noor'))))),
+
     // Membership roles in organization_user that make an institution user the director.
     'director_membership_roles' => ['owner', 'admin', 'school_admin'],
 ];

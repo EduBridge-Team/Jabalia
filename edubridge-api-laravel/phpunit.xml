@@ -31,5 +31,6 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <!-- Legacy EduBridge tests sign in as every role; Jabalia tests re-enable the policy. -->
         <env name="JABALIA_RESTRICT_LOGIN" value="false"/>
+        <env name="JABALIA_DISABLED_FEATURES" value=""/>
     </php>
 </phpunit>

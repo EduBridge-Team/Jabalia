@@ -194,6 +194,6 @@ Route::prefix('/institutions/{organizationSlug}/schools/{school}/teaching')
     ->middleware('organization.member:owner,admin,school_admin,teacher')
     ->group(function () {
         Route::get('/lessons/{lesson}', [InstitutionCurriculumController::class, 'showLesson'])->whereNumber('lesson');
-        Route::post('/lessons/{lesson}/noor-plan', [InstitutionCurriculumController::class, 'generateNoorPlan'])->whereNumber('lesson');
-        Route::post('/generations/{generation}/approve', [InstitutionCurriculumController::class, 'approveGeneration'])->whereNumber('generation');
+        Route::post('/lessons/{lesson}/noor-plan', [InstitutionCurriculumController::class, 'generateNoorPlan'])->whereNumber('lesson')->middleware('jabalia.disabled:noor');
+        Route::post('/generations/{generation}/approve', [InstitutionCurriculumController::class, 'approveGeneration'])->whereNumber('generation')->middleware('jabalia.disabled:noor');
     });

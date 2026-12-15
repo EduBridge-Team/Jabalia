@@ -161,6 +161,22 @@ class JabaliaAccountPolicyTest extends TestCase
         $this->assertSame(1, DB::table('users')->where('role', 'institution')->count());
     }
 
+    public function test_noor_endpoints_answer_404_before_any_controller(): void
+    {
+        config(['jabalia.disabled_features' => ['noor']]);
+        $request = Request::create('/api/assistant/chat', 'POST');
+        $response = (new \App\Http\Middleware\JabaliaDisabledFeature())->handle($request, fn () => response()->json(['reached' => true]), 'noor');
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame('FEATURE_DISABLED', $response->getData(true)['code']);
+
+        $routes = collect(app('router')->getRoutes()->getRoutes())
+            ->filter(fn ($route) => str_starts_with($route->uri(), 'api/assistant/') || str_contains($route->uri(), 'noor-plan'));
+        $this->assertNotEmpty($routes);
+        foreach ($routes as $route) {
+            $this->assertContains('jabalia.disabled:noor', $route->gatherMiddleware(), $route->uri());
+        }
+    }
+
     public function test_policy_is_inert_when_disabled(): void
     {
         config(['jabalia.restrict_login' => false]);
