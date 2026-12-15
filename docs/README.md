@@ -29,6 +29,8 @@ This directory is the entry point for EduBridge technical and operational docume
 
 | Document | Purpose |
 |---|---|
+| `GLOSSARY.md` | Canonical Jabalia glossary (roles, academic structure, timetable, attendance, technical terms) |
+| `adr/README.md` | Architecture decision records (0001 director/teacher accounts only, 0002 Noor removal) |
 | `ARCHITECTURE.md` | Independent main and Jabalia deployments, database and R2 bucket mapping |
 | `DATABASE_SCHEMA.md` | Database/schema notes; Laravel migrations remain the source of truth |
 | `ROLES_AND_PERMISSIONS.md` | Role and permission model |
