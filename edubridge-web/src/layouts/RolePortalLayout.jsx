@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Bell, ChevronDown, ChevronRight, Menu, Moon, Search, Sun, X } from 'lucide-react'
+import { Bell, ChevronDown, ChevronLeft, Menu, Moon, Search, Sun, X } from 'lucide-react'
 import {
-  fetchChildren,
   fetchConversations,
   fetchUnreadNotificationsCount,
   getUser,
@@ -13,17 +12,32 @@ import { useTheme } from '../theme'
 import { useUserSettings } from '../userSettings'
 import { useMobileNavigation } from '../components/useMobileNavigation'
 import BrandLogo from '../components/BrandLogo/BrandLogo'
-import { activeSection, createRoleNavItems } from './rolePortalNavigation'
+import { jabaliaActiveKey, jabaliaNavGroups, readOpenGroups, writeOpenGroups } from './jabaliaNavigation.jsx'
 import { portalSearchFor } from './portalSearch.js'
-import { useInstitution } from '../institutionContext'
+
+// Must match the drawer breakpoint in styles/role-portal/jabalia-navigation.css.
+export const PORTAL_DRAWER_QUERY = '(max-width: 1100px)'
+
+function NavLinkButton({ item, active, badge, onNavigate }) {
+  const { Icon } = item
+  return (
+    <button
+      type="button"
+      className={active ? 'active' : ''}
+      onClick={() => onNavigate(item.to)}
+      aria-current={active ? 'page' : undefined}
+    >
+      <Icon size={20} aria-hidden="true" /><span>{item.label}</span>
+      {badge > 0 && <em aria-label={`${badge} جديد`}>{Math.min(badge, 99)}</em>}
+    </button>
+  )
+}
 
 export default function RolePortalLayout({ children }) {
   const navigate = useNavigate()
   const location = useLocation()
   const user = getUser()
-  const role = user?.role || 'parent'
-  const { slug: institutionSlug } = useInstitution()
-  const isJabalia = institutionSlug === 'jabalia'
+  const role = user?.role || ''
   const roleName = ROLE_NAMES[role] || role
   const homePath = dashboardFor(user)
   const { dark, toggleTheme } = useTheme()
@@ -36,27 +50,35 @@ export default function RolePortalLayout({ children }) {
   const menuTriggerRef = useRef(null)
   const mobile = useMobileNavigation({
     open: drawerOpen, setOpen: setDrawerOpen, panelRef: drawerRef, triggerRef: menuTriggerRef,
-    query: '(max-width: 900px)', focusOnOpen: true,
+    query: PORTAL_DRAWER_QUERY, focusOnOpen: true,
   })
   const [unread, setUnread] = useState(0)
-  const [childrenList, setChildrenList] = useState([])
   const [conversationCount, setConversationCount] = useState(0)
-  const [openNavGroup, setOpenNavGroup] = useState('home')
+
+  const navGroups = jabaliaNavGroups(role)
+  const current = jabaliaActiveKey(location.pathname, role)
+  const [openGroups, setOpenGroups] = useState(() => readOpenGroups(role))
+
+  // The group holding the current page is always expanded.
+  useEffect(() => {
+    if (!current.group) return
+    setOpenGroups((keys) => (keys.includes(current.group) ? keys : [...keys, current.group]))
+  }, [current.group])
+
+  useEffect(() => { writeOpenGroups(role, openGroups) }, [role, openGroups])
+
+  const toggleGroup = (key) => {
+    setOpenGroups((keys) => (keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]))
+  }
 
   useEffect(() => {
-    const childrenRequest = role === 'parent'
-      ? fetchChildren().catch(() => ({ children: [] }))
-      : Promise.resolve({ children: [] })
-
     Promise.all([
       settings.notifications_enabled
         ? fetchUnreadNotificationsCount().catch(() => ({ count: 0 }))
         : Promise.resolve({ count: 0 }),
-      childrenRequest,
       fetchConversations().catch(() => ({ conversations: [] })),
-    ]).then(([notificationData, childrenData, conversationData]) => {
+    ]).then(([notificationData, conversationData]) => {
       setUnread(Number(notificationData?.count || 0))
-      setChildrenList(childrenData?.children || [])
       setConversationCount((conversationData?.conversations || []).length)
     })
   }, [location.pathname, role, settings.notifications_enabled])
@@ -117,14 +139,10 @@ export default function RolePortalLayout({ children }) {
     }
   }, [role])
 
-  const goToProgress = useCallback(() => {
-    const child = childrenList[0]
-    if (!child) {
-      navigate('/children')
-      return
-    }
-    navigate(`/children/${child.id}/progress`, { state: { childName: child.name } })
-  }, [childrenList, navigate])
+  const goTo = useCallback((to) => {
+    setDrawerOpen(false)
+    navigate(to)
+  }, [navigate])
 
   const search = portalSearchFor(role)
   const submitSearch = (event) => {
@@ -132,73 +150,11 @@ export default function RolePortalLayout({ children }) {
     navigate(search.path, { state: { focusSearch: true } })
   }
 
-  const current = activeSection(location.pathname, role, homePath)
-
-  const navItems = useMemo(
-    () => createRoleNavItems({
-      childrenList,
-      conversationCount,
-      goToProgress,
-      homePath,
-      navigate,
-      role,
-    }),
-    [childrenList, conversationCount, goToProgress, homePath, navigate, role],
-  )
-
-  const jabaliaNavItems = useMemo(() => {
-    if (!isJabalia) return navItems
-    if (role === 'teacher') {
-      const allowed = new Set(['home', 'children', 'search', 'weekly-reports', 'case-discussions', 'conversations'])
-      return navItems.filter((item) => allowed.has(item.key))
-    }
-    if (role === 'institution') {
-      const allowed = new Set(['home', 'school-workspace', 'teachers', 'students', 'timetable', 'attendance', 'substitutions', 'reports', 'search', 'conversations'])
-      return navItems.filter((item) => allowed.has(item.key))
-    }
-    if (role === 'admin') {
-      const allowed = new Set(['home', 'school-workspace', 'verifications', 'children', 'search', 'conversations'])
-      return navItems.filter((item) => allowed.has(item.key))
-    }
-    return navItems
-  }, [isJabalia, navItems, role])
-
-  const navGroups = useMemo(() => {
-    if (!isJabalia || !['teacher', 'admin', 'institution'].includes(role)) return null
-    const find = (...keys) => jabaliaNavItems.filter((item) => keys.includes(item.key))
-    const groups = role === 'teacher'
-      ? [
-          { key: 'home', title: 'الرئيسية', items: find('home') },
-          { key: 'students', title: 'الطلاب', items: find('children', 'search') },
-          { key: 'followup', title: 'المتابعة والتقارير', items: find('weekly-reports', 'case-discussions') },
-          { key: 'communication', title: 'التواصل', items: find('conversations') },
-        ]
-      : role === 'institution'
-        ? [
-            { key: 'home', title: 'الرئيسية', items: find('home') },
-            { key: 'school', title: 'إدارة المدرسة', items: find('school-workspace', 'teachers', 'students', 'timetable', 'attendance', 'substitutions') },
-            { key: 'reports', title: 'التقارير والمتابعة', items: find('reports', 'search') },
-            { key: 'communication', title: 'التواصل', items: find('conversations') },
-          ]
-        : [
-            { key: 'home', title: 'الرئيسية', items: find('home') },
-            { key: 'school', title: 'إدارة المدرسة والمتابعة', items: find('school-workspace', 'verifications', 'children', 'search') },
-            { key: 'communication', title: 'التواصل', items: find('conversations') },
-          ]
-    return groups.filter((group) => group.items.length > 0)
-  }, [isJabalia, jabaliaNavItems, role])
-
-  useEffect(() => {
-    if (!navGroups) return
-    const active = navGroups.find((group) => group.items.some((item) => item.key === current))
-    if (active) setOpenNavGroup(active.key)
-  }, [current, navGroups])
-
-  const navDensity = jabaliaNavItems.length <= 6
-    ? 'relaxed'
-    : jabaliaNavItems.length <= 9
-      ? 'comfortable'
-      : 'compact'
+  const badgeFor = (item) => {
+    if (item.badge === 'conversations') return conversationCount
+    if (item.badge === 'notifications') return unread
+    return 0
+  }
 
   return (
     <div className={`pp-shell pp-role-${role}`} dir="rtl">
@@ -214,12 +170,11 @@ export default function RolePortalLayout({ children }) {
         id="portal-navigation"
         ref={drawerRef}
         inert={mobile && !drawerOpen}
-        className={`pp-sidebar ${drawerOpen ? 'is-open' : ''}`}
-        data-nav-density={navDensity}
+        className={`pp-sidebar jabalia-sidebar ${drawerOpen ? 'is-open' : ''}`}
         aria-label={`قائمة ${roleName}`}
       >
         <div className="pp-sidebar-head">
-          <button className="pp-brand" onClick={() => navigate(homePath)} aria-label="EduBridge">
+          <button className="pp-brand" onClick={() => goTo(homePath)} aria-label="الصفحة الرئيسية">
             <BrandLogo className="pp-brand-logo" />
           </button>
 
@@ -228,83 +183,47 @@ export default function RolePortalLayout({ children }) {
           </button>
         </div>
 
-        <nav className="pp-nav">
-          {navGroups ? navGroups.map((group) => (
-            <section className="jabalia-nav-group" key={group.key}>
-              <button
-                type="button"
-                className="jabalia-nav-group-toggle"
-                aria-expanded={openNavGroup === group.key}
-                onClick={() => setOpenNavGroup((currentGroup) => currentGroup === group.key ? '' : group.key)}
-              >
-                <span>{group.title}</span>
-                <ChevronRight size={17} className={openNavGroup === group.key ? 'is-expanded' : ''} />
-              </button>
-              {openNavGroup === group.key && (
-                <div className="jabalia-nav-group-items">
-                  {group.items.map((navItem) => (
-                    <button
-                      key={navItem.key}
-                      className={current === navItem.key ? 'active' : ''}
-                      onClick={navItem.onClick}
-                      aria-current={current === navItem.key ? 'page' : undefined}
-                      title={navItem.label}
-                      aria-label={navItem.label}
-                      disabled={navItem.disabled}
-                    >
-                      {navItem.icon}<span>{navItem.label}</span>
-                      {navItem.badge > 0 && <em>{Math.min(navItem.badge, 99)}</em>}
-                    </button>
+        <nav className="pp-nav jabalia-nav" aria-label="التنقل الرئيسي">
+          {navGroups.map((group) => {
+            if (!group.title) {
+              return (
+                <div className="jabalia-nav-single" key={group.key}>
+                  {group.items.map((item) => (
+                    <NavLinkButton key={item.key} item={item} active={current.key === item.key} badge={badgeFor(item)} onNavigate={goTo} />
                   ))}
                 </div>
-              )}
-            </section>
-          )) : jabaliaNavItems.map((navItem) => (
-            <button
-              key={navItem.key}
-              className={current === navItem.key ? 'active' : ''}
-              onClick={navItem.onClick}
-              aria-current={current === navItem.key ? 'page' : undefined}
-              title={navItem.label}
-              aria-label={navItem.label}
-              disabled={navItem.disabled}
-            >
-              {navItem.icon}<span>{navItem.label}</span>
-              {navItem.badge > 0 && <em>{Math.min(navItem.badge, 99)}</em>}
-            </button>
-          ))}
+              )
+            }
+            const expanded = openGroups.includes(group.key)
+            const panelId = `jabalia-nav-${group.key}`
+            const GroupIcon = group.Icon
+            const groupBadge = group.items.reduce((total, item) => total + badgeFor(item), 0)
+            return (
+              <section
+                className={`jabalia-nav-group${current.group === group.key ? ' has-active' : ''}`}
+                key={group.key}
+              >
+                <button
+                  type="button"
+                  className="jabalia-nav-group-toggle"
+                  aria-expanded={expanded}
+                  aria-controls={panelId}
+                  onClick={() => toggleGroup(group.key)}
+                >
+                  <GroupIcon size={19} aria-hidden="true" />
+                  <span>{group.title}</span>
+                  {!expanded && groupBadge > 0 && <em aria-label={`${groupBadge} جديد`}>{Math.min(groupBadge, 99)}</em>}
+                  <ChevronLeft size={17} aria-hidden="true" className={`jabalia-nav-chevron${expanded ? ' is-expanded' : ''}`} />
+                </button>
+                <div className="jabalia-nav-group-items" id={panelId} hidden={!expanded}>
+                  {group.items.map((item) => (
+                    <NavLinkButton key={item.key} item={item} active={current.key === item.key} badge={badgeFor(item)} onNavigate={goTo} />
+                  ))}
+                </div>
+              </section>
+            )
+          })}
         </nav>
-
-        {!isJabalia && <div className="pp-mobile-sidebar-tools">
-          <div className="pp-mobile-quick-actions" aria-label="إجراءات سريعة">
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerOpen(false)
-                navigate('/notifications')
-              }}
-              aria-label="الإشعارات"
-            >
-              <Bell size={19} />
-              <span>الإشعارات</span>
-              {unread > 0 && <em>{Math.min(unread, 99)}</em>}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const next = dark ? 'light' : 'dark'
-                toggleTheme()
-                updateSettings({ theme_mode: next }).catch(() => {})
-              }}
-              aria-label={dark ? 'تفعيل الوضع الفاتح' : 'تفعيل الوضع الليلي'}
-            >
-              {dark ? <Sun size={19} /> : <Moon size={19} />}
-              <span>{dark ? 'الوضع الفاتح' : 'الوضع الليلي'}</span>
-            </button>
-          </div>
-        </div>}
-
       </aside>
 
       <section className="pp-body">
@@ -317,7 +236,7 @@ export default function RolePortalLayout({ children }) {
             className="pp-mobile-brand"
             type="button"
             onClick={() => navigate(homePath)}
-            aria-label="العودة إلى لوحة التحكم"
+            aria-label="العودة إلى الصفحة الرئيسية"
           >
             <BrandLogo className="pp-mobile-brand-logo" />
           </button>

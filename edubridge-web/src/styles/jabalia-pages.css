@@ -1,0 +1,233 @@
+/* Shared layout for Jabalia director/teacher pages (RTL, mobile first). */
+
+.jabalia-page .container {
+  display: grid;
+  gap: 16px;
+}
+
+.jabalia-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.jabalia-page-head h1 {
+  margin: 4px 0 6px;
+  font-size: clamp(22px, 4vw, 30px);
+}
+
+.jabalia-page-head p {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--pp-body, #49627a);
+}
+
+.jabalia-inline-field {
+  display: inline-grid;
+  gap: 6px;
+  max-width: 360px;
+  font-weight: 700;
+}
+
+.jabalia-two-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+
+.jabalia-page h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.jabalia-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jabalia-chip-list li {
+  padding: 6px 12px;
+  border: 1px solid var(--pp-line, #dce8f1);
+  border-radius: 999px;
+  background: var(--pp-surface, #fff);
+  font-weight: 700;
+}
+
+.jabalia-chip-list li.is-muted {
+  opacity: .6;
+}
+
+.jabalia-grade-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jabalia-grade-list li {
+  display: grid;
+  grid-template-columns: minmax(90px, auto) 1fr;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--pp-line, #dce8f1);
+}
+
+/* Teacher weekly timetable: stacked cards on phones, columns on wide screens. */
+.jabalia-week {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+
+.jabalia-day {
+  padding: 14px;
+  border: 1px solid var(--pp-line, #dce8f1);
+  border-radius: var(--pp-radius-card, 18px);
+  background: var(--pp-card, #fff);
+}
+
+.jabalia-day ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jabalia-day li {
+  display: grid;
+  gap: 2px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--pp-soft, #f3f8fc);
+}
+
+.jabalia-period-number {
+  color: var(--pp-blue, #1769aa);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.jabalia-substitutions ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jabalia-substitutions li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--pp-line, #dce8f1);
+}
+
+/* Home dashboards */
+.jabalia-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+}
+
+.jabalia-stat {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--pp-line, #dce8f1);
+  border-radius: var(--pp-radius-card, 18px);
+  background: var(--pp-card, #fff);
+}
+
+.jabalia-stat b {
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.jabalia-stat small {
+  color: var(--pp-body, #49627a);
+  font-weight: 700;
+}
+
+.jabalia-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+}
+
+.jabalia-shortcuts button {
+  display: grid;
+  grid-template-columns: 40px 1fr 18px;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid var(--pp-line, #dce8f1);
+  border-radius: 14px;
+  background: var(--pp-card, #fff);
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+}
+
+.jabalia-shortcuts button:hover {
+  border-color: var(--pp-blue, #1769aa);
+}
+
+.jabalia-shortcuts button:focus-visible {
+  outline: 3px solid var(--pp-blue, #1769aa);
+  outline-offset: 2px;
+}
+
+.jabalia-shortcuts button > span:first-child {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--pp-soft, #f3f8fc);
+  color: var(--pp-blue, #1769aa);
+}
+
+.jabalia-shortcuts b { display: block; }
+.jabalia-shortcuts small { color: var(--pp-body, #49627a); }
+
+.jabalia-alerts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jabalia-alerts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-inline-start: 4px solid #e0a100;
+  border-radius: 10px;
+  background: #fff8e6;
+}
+
+.jabalia-alerts li.is-ok {
+  border-inline-start-color: #2e9d5b;
+  background: #eef9f2;
+}
+
+html[data-theme="dark"] .jabalia-alerts li { background: rgba(224, 161, 0, .12); }
+html[data-theme="dark"] .jabalia-alerts li.is-ok { background: rgba(46, 157, 91, .14); }

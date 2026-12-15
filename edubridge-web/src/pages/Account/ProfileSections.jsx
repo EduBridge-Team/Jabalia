@@ -128,7 +128,7 @@ export function ProfileSecuritySection({
   )
 }
 
-export function ProfileSettingsSection({ dark, onToggleSetting, onToggleTheme, settings, isJabalia = false }) {
+export function ProfileSettingsSection({ dark, onToggleSetting, onToggleTheme, settings }) {
   return (
     <section className="profile-section">
       <div className="profile-section-title"><Shield size={21} /><h2>الإعدادات</h2></div>

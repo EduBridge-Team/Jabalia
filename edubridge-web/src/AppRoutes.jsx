@@ -8,7 +8,6 @@ import RolePortalLayout from './layouts/RolePortalLayout'
 import HomePage from './pages/Public/HomePage'
 import { useVerification, VerificationRequired } from './verification'
 import { canOpenUnverifiedPath } from './verificationPolicy'
-import { useInstitution } from './institutionContext'
 
 import './styles/routes.css'
 
@@ -43,6 +42,8 @@ const AccessibilityOverviewPage = lazy(() => import('./pages/Children/Accessibil
 const ConversationsPage = lazy(() => import('./pages/Communication/ConversationsPage'))
 const InstitutionDashboard = lazy(() => import('./pages/Dashboards/InstitutionDashboard'))
 const InstitutionSchoolsPage = lazy(() => import('./pages/Dashboards/InstitutionSchoolsPage'))
+const InstitutionAcademicPage = lazy(() => import('./pages/Dashboards/InstitutionAcademicPage'))
+const TeacherTimetablePage = lazy(() => import('./pages/Dashboards/Teacher/TeacherTimetablePage'))
 const InstitutionTeachersPage = lazy(() => import('./pages/Dashboards/InstitutionTeachersPage'))
 const InstitutionStudentsPage = lazy(() => import('./pages/Dashboards/InstitutionStudentsPage'))
 const InstitutionAttendancePage = lazy(() => import('./pages/Dashboards/InstitutionAttendancePage'))
@@ -81,16 +82,17 @@ function DashboardRedirect() {
   return <Navigate to={dashboardFor(getUser())} replace />
 }
 
+// Jabalia (docs/adr/0001): pages removed from each role's portal redirect to
+// its home. The API enforces the same boundaries; this only keeps the UI tidy.
+const JABALIA_BLOCKED_FEATURES = {
+  teacher: new Set(['school', 'schools', 'lessons', 'homeworks', 'parent-lessons', 'support', 'director']),
+  institution: new Set(['school', 'schools', 'lessons', 'homeworks', 'parent-lessons', 'support', 'teacher-timetable']),
+}
+
 function JabaliaFeatureGuard({ feature, children }) {
-  const { slug } = useInstitution()
-  const role = getUser()?.role
-  const teacherBlocked = new Set(['school', 'lessons', 'homeworks', 'parent-lessons'])
-  const institutionBlocked = new Set(['schools'])
-  if (slug === 'jabalia' && (
-    (role === 'teacher' && teacherBlocked.has(feature)) ||
-    (role === 'institution' && institutionBlocked.has(feature))
-  )) {
-    return <Navigate to={dashboardFor(getUser())} replace />
+  const user = getUser()
+  if (JABALIA_BLOCKED_FEATURES[user?.role]?.has(feature)) {
+    return <Navigate to={dashboardFor(user)} replace />
   }
   return children
 }
@@ -143,10 +145,12 @@ export default function AppRoutes() {
           <Route path="/parent" element={<RolePage roles={['parent']}><ParentDashboard /></RolePage>} />
           <Route path="/teacher/invitation" element={<TeacherInvitationPage />} />
           <Route path="/teacher" element={<RolePage roles={['teacher']}><TeacherDashboard /></RolePage>} />
+          <Route path="/teacher/timetable" element={<JabaliaFeatureGuard feature="teacher-timetable"><RolePage roles={['teacher']}><TeacherTimetablePage /></RolePage></JabaliaFeatureGuard>} />
           <Route path="/specialist" element={<RolePage roles={['specialist']}><SpecialistDashboard /></RolePage>} />
           <Route path="/admin" element={<RolePage roles={['admin']}><AdminPage /></RolePage>} />
           <Route path="/institution" element={<RolePage roles={['institution']}><InstitutionDashboard /></RolePage>} />
           <Route path="/institution/schools" element={<JabaliaFeatureGuard feature="schools"><RolePage roles={['institution']}><InstitutionSchoolsPage /></RolePage></JabaliaFeatureGuard>} />
+          <Route path="/institution/academic" element={<RolePage roles={['institution']}><InstitutionAcademicPage /></RolePage>} />
           <Route path="/institution/reports" element={<RolePage roles={['institution']}><InstitutionReportsPage /></RolePage>} />
           <Route path="/institution/substitutions" element={<RolePage roles={['institution']}><InstitutionSubstitutionsPage /></RolePage>} />
           <Route path="/institution/timetable" element={<RolePage roles={['institution']}><InstitutionTimetablePage /></RolePage>} />
@@ -161,7 +165,7 @@ export default function AppRoutes() {
           <Route path="/lessons" element={<JabaliaFeatureGuard feature="lessons"><Protected><Page><LessonsPage /></Page></Protected></JabaliaFeatureGuard>} />
           <Route path="/verify" element={<Protected><Page><VerifyIdentityPage /></Page></Protected>} />
           <Route path="/profile" element={<Protected><Page><ProfilePage /></Page></Protected>} />
-          <Route path="/support" element={<Protected><Page><SupportPage /></Page></Protected>} />
+          <Route path="/support" element={<JabaliaFeatureGuard feature="support"><Protected><Page><SupportPage /></Page></Protected></JabaliaFeatureGuard>} />
 
           <Route path="/children" element={<RolePage roles={CHILD_ROLES}><ChildrenPage /></RolePage>} />
           <Route path="/children/new" element={<RolePage roles={['parent']}><ChildFormPage /></RolePage>} />

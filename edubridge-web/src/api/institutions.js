@@ -410,3 +410,8 @@ export function fetchJabaliaStaffAttendanceSummary(slug, schoolId, from, to, pag
 export function completeInstitutionTeacherInvitation(payload) {
   return request('/teacher-invitations/complete', { method: 'POST', body: JSON.stringify(payload) })
 }
+
+// Jabalia teacher: own weekly periods and upcoming substitutions only.
+export function fetchMyTimetable(slug = 'jabalia') {
+  return request(`/institutions/${encodeURIComponent(slug)}/my-timetable`)
+}
