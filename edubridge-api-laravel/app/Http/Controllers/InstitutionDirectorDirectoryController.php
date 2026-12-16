@@ -161,13 +161,22 @@ class InstitutionDirectorDirectoryController extends Controller
             }
             $account = DB::table('users')->where('id', $profile->identity_user_id)
                 ->lockForUpdate()->first();
-            $verified = $account
+            $emailVerifiedIdentity = $account
                 && mb_strtolower(trim((string) $account->email)) === $profile->email
-                && !empty($account->email_verified_at)
+                && !empty($account->email_verified_at);
+
+            // Dedicated school_director identities follow the individual identity
+            // approval workflow. Institution owners are a different account class:
+            // Jabalia's login policy and RequireIdentityVerification exempt this
+            // role from teacher/specialist identity review. For institution owners,
+            // verified email plus active owner/admin membership in this exact
+            // active organization is the required proof; do not rewrite their
+            // unrelated verification_status or identity_status fields.
+            $isDedicatedDirector = $emailVerifiedIdentity
+                && $account->role === 'school_director'
                 && (!property_exists($account, 'verification_status')
                     || in_array($account->verification_status, ['verified', 'approved'], true));
-            $isDedicatedDirector = $verified && $account->role === 'school_director';
-            $isInstitutionDirector = $verified
+            $isInstitutionDirector = $emailVerifiedIdentity
                 && $this->hasActiveInstitutionDirectorMembership($account, $school);
             if (!$isDedicatedDirector && !$isInstitutionDirector) {
                 return response()->json(['error' => 'Verified director identity unavailable'], 409);
@@ -302,10 +311,12 @@ class InstitutionDirectorDirectoryController extends Controller
     private function verifiedInstitutionDirectorIdentity(int $userId, int $school): ?object
     {
         $account = DB::table('users')->where('id', $userId)->lockForUpdate()->first();
+        // Institution accounts are exempt from the individual identity review
+        // workflow. Require a verified email and an active administrative
+        // membership in this exact Jabalia organization instead of requiring
+        // teacher/specialist verification_status to be "verified".
         if (!$account || $account->role !== 'institution'
             || empty($account->email_verified_at)
-            || (property_exists($account, 'verification_status')
-                && !in_array($account->verification_status, ['verified', 'approved'], true))
             || !$this->hasActiveInstitutionDirectorMembership($account, $school)) {
             return null;
         }
