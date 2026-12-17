@@ -50,10 +50,10 @@
 |---|---|---|---|
 | `/home/ubuntu/Jabalia` | `fix/jabalia-dependency-security` | `88042ca4` | مستودع العمل الأصلي |
 | `/home/ubuntu/Jabalia-release` | `release/jabalia-2026-12` | `6291e95` | إصدار الإنتاج |
-| `/home/ubuntu/Jabalia-pr13` | `fix/jabalia-institution-verification-alignment` | `f88d187f` | عمل PR #13 |
+| `/home/ubuntu/Jabalia-pr13` | `fix/jabalia-institution-verification-alignment` | `33f248fb` (قبل تحديث handoff الحالي) | عمل PR #13؛ يلزم fast-forward محلي بعد التحديث |
 
 حالة مهمة في Worktree الخاص بـ PR #13:
-- آخر Commit مرفوع إلى GitHub قبل تحديث Guzzle هو `f88d187fb109a18c06086d4be8337a426e35a6a4`.
+- Commit الاعتماديات المرفوع إلى GitHub: `33f248fb29c880a6c6cd948fdca728f1c079e750`.
 - ملف `edubridge-api-laravel/composer.lock` تغيّر محلياً بعد ذلك، ولم يكن قد أُنشئ له Commit أو Push بعد آخر نتيجة مؤكدة.
 - التحديث المحلي حلّ Guzzle إلى `8.8.1`، ورفع حزم Symfony الأمنية المتأثرة إلى `8.2.2`.
 - `composer.json` لم يتغير.
@@ -80,7 +80,8 @@ git -C ~/Jabalia-pr13 diff --name-only
 - الرابط: https://github.com/EduBridge-Team/Jabalia/pull/13
 - الفرع: `fix/jabalia-institution-verification-alignment`
 - الأساس: `feature/jabalia-customization-baseline`
-- آخر Head معروف قبل تحديث handoff هذا: `f88d187fb109a18c06086d4be8337a426e35a6a4`.
+- آخر Head للكود والاعتماديات قبل تحديث handoff الحالي: `33f248fb29c880a6c6cd948fdca728f1c079e750`. تحديث ملف handoff الحالي سيضيف Commit توثيق جديداً ويشغّل CI من جديد.
+- PR #13 ما زال Draft ومفتوحاً، ولم يُدمج.
 - لا تدمجه من دون موافقة صريحة جديدة بعد اكتمال CI.
 
 هدف PR #13:
@@ -89,78 +90,60 @@ git -C ~/Jabalia-pr13 diff --name-only
 3. يبقى حساب `school_director` المخصص خاضعاً لمتطلبات التحقق الفردية الحالية.
 4. اختبارات Regression وتحديث ADR 0003.
 
-### نتائج CI على Commit f88d187
+### نتائج CI على Commit f88d187 (تاريخية)
 
-- Director isolated Flutter HTTP acceptance: نجاح.
-- Academic A12 isolated Flutter HTTP acceptance: نجاح.
-- React production build: نجاح.
-- Fresh PostgreSQL migration: نجاح.
-- Flutter/API contract: نجاح.
-- PHP syntax details: نجاح.
-- Production API container build: نجاح.
-- Dependency security audit: فشل بسبب تنبيه Guzzle جديد على النسخة القديمة `8.7.0`.
-- Laravel tests / quality gate: فشلت لأن خطوة Composer audit فشلت.
+- Director وAcademic Flutter acceptance: نجاح.
+- React production build وFresh PostgreSQL migration وFlutter/API contract وPHP syntax وProduction API container: نجاح.
+- Composer audit فشل وقتها بسبب تنبيه Guzzle على النسخة القديمة `8.7.0`، ثم عولج في التحديث التالي.
 
-روابط:
-- Composer audit: https://github.com/EduBridge-Team/Jabalia/actions/runs/49952479051
-- Web/API quality: https://github.com/EduBridge-Team/Jabalia/actions/runs/49952479069
-- Director Flutter acceptance: https://github.com/EduBridge-Team/Jabalia/actions/runs/49952479433
-- Academic A12 acceptance: https://github.com/EduBridge-Team/Jabalia/actions/runs/49952479139
+### تحديث الاعتماديات على Commit 33f248fb
 
-تحديث Guzzle المحلي بعد ذلك:
-- Guzzle أصبح `8.8.1`.
+- Guzzle: `8.8.1`.
+- Symfony packages الأمنية المتأثرة، ومنها Routing وHTTP Foundation وHTTP Kernel وError Handler وMailer وMime: `8.2.2`.
+- `composer.json` لم يتغير؛ التحديث كان في `composer.lock` فقط.
 - Composer validate: ناجح.
-- Composer audit: `No security vulnerability advisories found.`
-- Symfony packages المتأثرة التي جرى تحديثها تشمل Routing وHTTP Foundation وHTTP Kernel وError Handler وMailer وMime إلى `8.2.2`.
-- **هذه النتائج محلية في Worktree ولم يتم إثباتها بعد عبر CI على Commit مرفوع.**
+- Composer audit محلياً: `No security vulnerability advisories found.`.
+- Commit مرفوع: `33f248fb29c880a6c6cd948fdca728f1c079e750`.
+
+### نتائج GitHub Actions على Commit 33f248fb
+
+جميع الـ 4 workflows انتهت بنجاح:
+- Dependency security audit: success — https://github.com/EduBridge-Team/Jabalia/actions/runs/50127975088
+- Web and API quality checks: success — https://github.com/EduBridge-Team/Jabalia/actions/runs/50127974906
+- Director isolated Flutter HTTP acceptance: success — https://github.com/EduBridge-Team/Jabalia/actions/runs/50127975289
+- Academic A12 isolated Flutter HTTP acceptance: success — https://github.com/EduBridge-Team/Jabalia/actions/runs/50127975003
+
+**هذه النتائج موثقة على Commit 33f248fb. تحديث ملف handoff الحالي سيولد Commit توثيق جديداً ويجب التحقق من CI لذلك الـ Commit أيضاً قبل إعلان PR جاهزاً للمراجعة.**
 
 ## 5. الخطوة التقنية التالية — بالترتيب
 
-### أ. مزامنة Worktree مع Commit ملف التسليم
+### أ. مزامنة Worktree بعد تحديث ملف التسليم
 
-ملف التسليم هذا أُضيف مباشرة إلى فرع PR #13 على GitHub، ولذلك قد يكون الفرع البعيد متقدماً على Worktree المحلي. حافظ على تعديل composer.lock أثناء المزامنة:
+تحديث ملف handoff الحالي أُجري على فرع PR #13 في GitHub مباشرة. افحص أولاً هل Worktree المحلي متقدم أو متأخر، وهل توجد تغييرات محلية:
 
 ```bash
 cd ~/Jabalia-pr13
 git status --short --branch
-
-git stash push -m "preserve-guzzle-lockfile-before-handoff-sync" -- \
-  edubridge-api-laravel/composer.lock
-
+git log -1 --oneline
 git fetch origin fix/jabalia-institution-verification-alignment
-git merge --ff-only FETCH_HEAD
-
-git stash pop
-
-git status --short --branch
-git diff --check
-git diff --name-only
 ```
 
-إذا فشل stash أو fast-forward أو ظهر تعارض، **توقف ولا تستخدم reset أو clean أو force push**. افحص الحالة أولاً.
+إذا كان Worktree نظيفاً والفرع البعيد مجرد fast-forward:
 
-المتوقع بعد المزامنة: ملف `composer.lock` وحده معدّل محلياً، وملف handoff موجود في Worktree.
+```bash
+git merge --ff-only FETCH_HEAD
+```
 
-### ب. إعادة التحقق محلياً
+إذا ظهرت تغييرات محلية أو تعارض، توقف وافحصها ولا تستخدم reset أو clean أو force push.
 
-استخدم صورة API الموجودة التي توفر PHP 8.4 وComposer 2، مع mount لمجلد API الخاص بـ PR #13 فقط. نفّذ:
-- `composer validate --strict`
-- `composer show --locked guzzlehttp/guzzle` وتأكد من 8.8.1.
-- `composer audit --locked --no-interaction`
-- تحقق من Symfony versions المتأثرة.
-- `git diff --check` وتأكد أن composer.lock هو ملف الاعتماديات الوحيد المعدّل.
+### ب. حالة PR والـ CI
 
-### ج. Commit وPush لتحديث Lockfile
+- بعد Commit التوثيق الجديد، تحقق من Head SHA الحالي للـ PR #13.
+- انتظر كل workflows على Head الحالي، وليس فقط نتائج Commit 33f248fb.
+- إذا نجحت جميعها، حوّل PR #13 من Draft إلى Ready for review.
+- لا تدمج PR #13 دون موافقة صريحة من المستخدم؛ نجاح CI لا يساوي موافقة الدمج.
 
-بعد نجاح التحقق:
-- Commit مقترح: `fix(security): update Guzzle to 8.8.1`
-- Push إلى `fix/jabalia-institution-verification-alignment`.
-- لا تستخدم force push.
-- انتظر CI جديداً على Head الجديد.
-- يجب أن تنجح Composer audit وLaravel tests وبناء API وبقية اختبارات PR.
-- بعد نجاح CI، اعرض PR #13 للمراجعة. لا تدمجه قبل موافقة المستخدم الصريحة.
-
-### د. بعد دمج PR #13 بموافقة المستخدم
+### ج. بعد اعتماد المستخدم ودمج PR #13
 
 1. حدّث Worktree `Jabalia-release` فقط بـ fast-forward من فرع feature بعد التحقق من حالة الفرع وPR.
 2. أعد بناء API من الإصدار الجديد، ولا تلمس PostgreSQL أو تنفذ migrations دون سبب مثبت.
@@ -263,4 +246,4 @@ git diff --name-only
 
 ## 10. رسالة جاهزة لبدء المحادثة التالية
 
-> أكمل مشروع Jabalia من ملف `docs/HANDOFF_JABALIA_2026-12-17.md` في مستودع `EduBridge-Team/Jabalia`. استخدم حساب GitHub المتصل `MohammedEmad333` فقط. ابدأ بفحص الحالة الفعلية للـ PR والفروع والـ worktrees؛ لا تكرر الأعمال المنجزة. الحالة الحرجة: PR #13 مفتوح Draft، وملف composer.lock في Worktree `~/Jabalia-pr13` تم تحديثه محلياً إلى Guzzle 8.8.1 وSymfony 8.2.2، وComposer audit المحلي ناجح، لكن هذا التحديث لم يكن قد رُفع بعد في آخر حالة موثقة. أكمل مزامنته مع Commit ملف التسليم، ثم Commit/Push، وانتظر CI كاملاً. لا تدمج PR #13 دون موافقتي. الإنتاج حالياً على Commit 6291e95 وAPI/Web/PostgreSQL Healthy. النسخة الاحتياطية في المسار الموثق. بعد دمج ونشر إصلاح المدير، أكمل توحيد المدرسة وفق الموافقات والاحتياطات في هذا الملف. لا تغيّر أي بيانات إنتاج قبل مراجعة schema والنسخة الاحتياطية والـ transaction وخطة rollback.
+> أكمل مشروع Jabalia من ملف `docs/HANDOFF_JABALIA_2026-12-17.md` في مستودع `EduBridge-Team/Jabalia`. استخدم حساب GitHub المتصل `MohammedEmad333` فقط. ابدأ بفحص الحالة الفعلية للـ PR والفروع والـ worktrees؛ لا تكرر الأعمال المنجزة. الحالة الحرجة: PR #13 مفتوح Draft. آخر Commit للكود والاعتماديات المعروف هو `33f248fb29c880a6c6cd948fdca728f1c079e750`، ويحتوي Guzzle 8.8.1 وSymfony 8.2.2؛ Composer audit المحلي و4 workflows على هذا Commit نجحت. ملف handoff تم تحديثه الآن على فرع PR وسيولّد Commit توثيق جديداً؛ افحص Head الحالي وانتظر CI على أحدث Commit، ثم حوّل PR إلى Ready for review إذا نجحت جميع الفحوص. لا تدمج PR #13 دون موافقتي. الإنتاج حالياً على Commit 6291e95 وAPI/Web/PostgreSQL Healthy. النسخة الاحتياطية في المسار الموثق. بعد دمج ونشر إصلاح المدير، أكمل توحيد المدرسة وفق الموافقات والاحتياطات في هذا الملف. لا تغيّر أي بيانات إنتاج قبل مراجعة schema والنسخة الاحتياطية والـ transaction وخطة rollback.
