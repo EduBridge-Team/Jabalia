@@ -50,7 +50,7 @@
 |---|---|---|---|
 | `/home/ubuntu/Jabalia` | `fix/jabalia-dependency-security` | `88042ca4` | مستودع العمل الأصلي |
 | `/home/ubuntu/Jabalia-release` | `release/jabalia-2026-12` | `6291e95` | إصدار الإنتاج |
-| `/home/ubuntu/Jabalia-pr13` | `fix/jabalia-institution-verification-alignment` | `33f248fb` (قبل تحديث handoff الحالي) | عمل PR #13؛ يلزم fast-forward محلي بعد التحديث |
+| `/home/ubuntu/Jabalia-pr13` | `fix/jabalia-institution-verification-alignment` | محلياً `33f248fb`؛ البعيد `d3f47b4d` وقت آخر تحقق | عمل PR #13؛ نفّذ fast-forward محلياً قبل أي commit جديد |
 
 حالة مهمة في Worktree الخاص بـ PR #13:
 - Commit الاعتماديات المرفوع إلى GitHub: `33f248fb29c880a6c6cd948fdca728f1c079e750`.
@@ -75,13 +75,14 @@ git -C ~/Jabalia-pr13 diff --name-only
 - أضاف دعم ربط حساب مؤسسة موثق وعضويته الإدارية فعالة بتكليف مدير المدرسة.
 - تم نشر هذا الإصدار على API وWeb.
 
-### PR #13 — مفتوح وDraft، لم يُدمج
+### PR #13 — Ready for review، مفتوح ولم يُدمج
 
 - الرابط: https://github.com/EduBridge-Team/Jabalia/pull/13
 - الفرع: `fix/jabalia-institution-verification-alignment`
 - الأساس: `feature/jabalia-customization-baseline`
-- آخر Head للكود والاعتماديات قبل تحديث handoff الحالي: `33f248fb29c880a6c6cd948fdca728f1c079e750`. تحديث ملف handoff الحالي سيضيف Commit توثيق جديداً ويشغّل CI من جديد.
-- PR #13 ما زال Draft ومفتوحاً، ولم يُدمج.
+- آخر Head للفرع البعيد: `d3f47b4db9d2340a844179ed0bf3dae989c329a1` (Commit تحديث Handoff).
+- PR #13 حُوّل إلى Ready for review بتاريخ 2026-12-17، وهو مفتوح ولم يُدمج.
+- Worktree المحلي `~/Jabalia-pr13` كان عند `33f248fb` عند آخر فحص؛ نفّذ fetch وfast-forward إلى `d3f47b4d` قبل أي تعديل جديد.
 - لا تدمجه من دون موافقة صريحة جديدة بعد اكتمال CI.
 
 هدف PR #13:
@@ -113,7 +114,15 @@ git -C ~/Jabalia-pr13 diff --name-only
 - Director isolated Flutter HTTP acceptance: success — https://github.com/EduBridge-Team/Jabalia/actions/runs/50127975289
 - Academic A12 isolated Flutter HTTP acceptance: success — https://github.com/EduBridge-Team/Jabalia/actions/runs/50127975003
 
-**هذه النتائج موثقة على Commit 33f248fb. تحديث ملف handoff الحالي سيولد Commit توثيق جديداً ويجب التحقق من CI لذلك الـ Commit أيضاً قبل إعلان PR جاهزاً للمراجعة.**
+### نتائج GitHub Actions على أحدث Commit موثق d3f47b4d
+
+جميع الـ 4 workflows انتهت بنجاح:
+- Director isolated Flutter HTTP acceptance: success — https://github.com/EduBridge-Team/Jabalia/actions/runs/50131352171
+- Dependency security audit: success — https://github.com/EduBridge-Team/Jabalia/actions/runs/50131352145
+- Academic A12 isolated Flutter HTTP acceptance: success — https://github.com/EduBridge-Team/Jabalia/actions/runs/50131352142
+- Web and API quality checks: success — https://github.com/EduBridge-Team/Jabalia/actions/runs/50131352138
+
+تم تحويل PR #13 إلى Ready for review بعد نجاح الفحوص على Commit `d3f47b4d`. **لم تتم الموافقة على الدمج بعد، ولم يُدمج PR #13.**
 
 ## 5. الخطوة التقنية التالية — بالترتيب
 
@@ -138,10 +147,9 @@ git merge --ff-only FETCH_HEAD
 
 ### ب. حالة PR والـ CI
 
-- بعد Commit التوثيق الجديد، تحقق من Head SHA الحالي للـ PR #13.
-- انتظر كل workflows على Head الحالي، وليس فقط نتائج Commit 33f248fb.
-- إذا نجحت جميعها، حوّل PR #13 من Draft إلى Ready for review.
-- لا تدمج PR #13 دون موافقة صريحة من المستخدم؛ نجاح CI لا يساوي موافقة الدمج.
+- عند استئناف العمل، أعد التحقق من Head SHA وحالة PR #13 ونتائج CI الحالية؛ لا تفترض أن الحالة لم تتغير.
+- PR #13 حاليًا Ready for review بعد نجاح workflows الأربعة على Commit `d3f47b4d`.
+- الدمج ما زال يتطلب موافقة صريحة من المستخدم؛ نجاح CI وتحويل PR إلى Ready لا يعنيان موافقة الدمج.
 
 ### ج. بعد اعتماد المستخدم ودمج PR #13
 
@@ -246,4 +254,4 @@ git merge --ff-only FETCH_HEAD
 
 ## 10. رسالة جاهزة لبدء المحادثة التالية
 
-> أكمل مشروع Jabalia من ملف `docs/HANDOFF_JABALIA_2026-12-17.md` في مستودع `EduBridge-Team/Jabalia`. استخدم حساب GitHub المتصل `MohammedEmad333` فقط. ابدأ بفحص الحالة الفعلية للـ PR والفروع والـ worktrees؛ لا تكرر الأعمال المنجزة. الحالة الحرجة: PR #13 مفتوح Draft. آخر Commit للكود والاعتماديات المعروف هو `33f248fb29c880a6c6cd948fdca728f1c079e750`، ويحتوي Guzzle 8.8.1 وSymfony 8.2.2؛ Composer audit المحلي و4 workflows على هذا Commit نجحت. ملف handoff تم تحديثه الآن على فرع PR وسيولّد Commit توثيق جديداً؛ افحص Head الحالي وانتظر CI على أحدث Commit، ثم حوّل PR إلى Ready for review إذا نجحت جميع الفحوص. لا تدمج PR #13 دون موافقتي. الإنتاج حالياً على Commit 6291e95 وAPI/Web/PostgreSQL Healthy. النسخة الاحتياطية في المسار الموثق. بعد دمج ونشر إصلاح المدير، أكمل توحيد المدرسة وفق الموافقات والاحتياطات في هذا الملف. لا تغيّر أي بيانات إنتاج قبل مراجعة schema والنسخة الاحتياطية والـ transaction وخطة rollback.
+> أكمل مشروع Jabalia من ملف `docs/HANDOFF_JABALIA_2026-12-17.md` في مستودع `EduBridge-Team/Jabalia`. استخدم حساب GitHub المتصل `MohammedEmad333` فقط. ابدأ بفحص الحالة الفعلية للـ PR والفروع والـ worktrees؛ لا تكرر الأعمال المنجزة. الحالة الحالية: PR #13 Ready for review ومفتوح ولم يُدمج. آخر Head موثق `d3f47b4db9d2340a844179ed0bf3dae989c329a1`، وجميع workflows الأربعة على هذا Commit نجحت. Guzzle 8.8.1 وSymfony 8.2.2، وComposer audit بلا ثغرات. Worktree المحلي `~/Jabalia-pr13` كان عند `33f248fb` في آخر فحص بينما الفرع البعيد عند `d3f47b4d`؛ نفّذ fetch وfast-forward قبل أي تعديل محلي. لا تدمج PR #13 دون موافقتي الصريحة. الإنتاج على Commit 6291e95 وAPI/Web/PostgreSQL Healthy حسب آخر فحص. النسخة الاحتياطية في المسار الموثق. بعد موافقتي على الدمج ونشر الإصلاح، أكمل توحيد المدرسة وفق الموافقات والاحتياطات في هذا الملف. الإنتاج حالياً على Commit 6291e95 وAPI/Web/PostgreSQL Healthy. النسخة الاحتياطية في المسار الموثق. بعد دمج ونشر إصلاح المدير، أكمل توحيد المدرسة وفق الموافقات والاحتياطات في هذا الملف. لا تغيّر أي بيانات إنتاج قبل مراجعة schema والنسخة الاحتياطية والـ transaction وخطة rollback.
