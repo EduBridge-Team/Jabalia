@@ -28,7 +28,7 @@ class ProvisionJabaliaInstitution extends Command
                 'school_management' => true,
                 'attendance' => true,
                 'timetable' => true,
-                'noor' => true,
+                'noor' => false,
                 'sign_language' => true,
                 'parent_bridge' => true,
             ],

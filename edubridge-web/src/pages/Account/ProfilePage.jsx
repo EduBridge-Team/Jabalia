@@ -5,6 +5,7 @@ import { ROLE_NAMES } from '../../roles'
 import { isIdentityVerificationExempt } from '../../verificationPolicy'
 import { useTheme } from '../../theme'
 import { useUserSettings } from '../../userSettings'
+import { useInstitution } from '../../institutionContext'
 import {
   ProfileAccountSection,
   ProfileDangerSection,
@@ -29,6 +30,7 @@ export default function ProfilePage() {
   const [passwordMessage, setPasswordMessage] = useState('')
   const { dark, toggleTheme } = useTheme()
   const { settings, updateSettings } = useUserSettings()
+  const { slug: institutionSlug } = useInstitution()
 
   useEffect(() => {
     let active = true
@@ -154,6 +156,7 @@ export default function ProfilePage() {
         onToggleSetting={handleSettingToggle}
         onToggleTheme={handleToggleTheme}
         settings={settings}
+        isJabalia={institutionSlug === 'jabalia'}
       />
       <ProfileDangerSection onLogout={handleLogout} />
     </div>

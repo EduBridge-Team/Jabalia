@@ -6,13 +6,13 @@ export default function TeacherChildrenSection({ children, onOpenChild }) {
       <div className="teacher-panel-head">
         <span><Users size={20} /></span>
         <div>
-          <h2>الأطفال المتابعون</h2>
-          <p>افتح ملف الطفل لمتابعة الدروس والتقدّم.</p>
+          <h2>طلابي</h2>
+          <p>افتح ملف الطالب لمتابعة تقدّمه.</p>
         </div>
       </div>
 
       {children.length === 0 ? (
-        <div className="state">لا يوجد أطفال بعد</div>
+        <div className="state">لا يوجد طلاب مسندون إليك بعد</div>
       ) : (
         children.map((child) => (
           <div
@@ -25,7 +25,7 @@ export default function TeacherChildrenSection({ children, onOpenChild }) {
             onClick={() => onOpenChild(child)}
           >
             <div className="card-row">
-              <div className="avatar">🧒</div>
+              <div className="avatar" aria-hidden="true">{String(child.name || '؟').trim().charAt(0)}</div>
               <div>
                 <h3>{child.name}</h3>
                 {child.disability_name && (

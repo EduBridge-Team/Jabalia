@@ -24,6 +24,7 @@ class InstitutionDirectorAssignmentTest extends TestCase
             $t->unsignedBigInteger('session_version')->default(0);
             $t->timestamp('email_verified_at')->nullable();
             $t->string('verification_status')->default('verified');
+            $t->string('identity_status')->default('pending');
         });
         Schema::create('organizations', function (Blueprint $t) {
             $t->id(); $t->string('slug'); $t->boolean('is_active')->default(true);
@@ -150,6 +151,74 @@ class InstitutionDirectorAssignmentTest extends TestCase
         )->status();
     }
 
+    public function test_email_verified_jabalia_institution_owner_can_be_appointed_while_identity_review_is_pending(): void
+    {
+        DB::table('users')->where('id', 10)->update([
+            'email_verified_at' => now(),
+            'verification_status' => 'pending',
+            'identity_status' => 'pending',
+        ]);
+
+        $profile = app(InstitutionDirectorDirectoryController::class)->store(
+            $this->req([
+                'name' => 'Official Institution Director',
+                'email' => 'owner@example.test',
+                'phone' => '',
+                'qualification' => '',
+                'experience_years' => 0,
+                'identity_user_id' => 10,
+            ]),
+            'jabalia',
+            1
+        );
+
+        $this->assertSame(201, $profile->status());
+        $profileId = (int) $profile->getData(true)['director']['id'];
+        $this->assertSame(10, (int) DB::table('institution_director_profiles')
+            ->where('id', $profileId)->value('identity_user_id'));
+
+        $assignment = $this->assign($profileId);
+        $this->assertSame(201, $assignment->status());
+        $this->assertSame(10, (int) DB::table('school_management_assignments')
+            ->where('school_id', 1)->where('role', 'director')->whereNull('ends_at')
+            ->value('user_id'));
+        $this->assertSame(200, $this->authenticated($this->token(10)));
+        $this->assertSame('pending', DB::table('users')->where('id', 10)->value('verification_status'));
+        $this->assertSame('pending', DB::table('users')->where('id', 10)->value('identity_status'));
+    }
+
+    public function test_institution_director_link_requires_verified_email_and_active_membership_in_same_organization(): void
+    {
+        $controller = app(InstitutionDirectorDirectoryController::class);
+
+        $unverified = $controller->store(
+            $this->req([
+                'name' => 'Unverified Owner',
+                'email' => 'owner@example.test',
+                'experience_years' => 0,
+                'identity_user_id' => 10,
+            ]),
+            'jabalia',
+            1
+        );
+        $this->assertSame(409, $unverified->status());
+
+        DB::table('users')->where('id', 11)->update(['email_verified_at' => now()]);
+        $foreignOwner = $controller->store(
+            $this->req([
+                'name' => 'Foreign Owner',
+                'email' => 'foreign@example.test',
+                'experience_years' => 0,
+                'identity_user_id' => 11,
+            ]),
+            'jabalia',
+            1
+        );
+        $this->assertSame(409, $foreignOwner->status());
+        $this->assertSame(0, DB::table('institution_director_profiles')
+            ->whereIn('identity_user_id', [10, 11])->count());
+    }
+
     public function test_new_verified_director_assignment_grants_access_and_records_actor(): void
     {
         $response = $this->assign(101);
@@ -213,6 +282,13 @@ class InstitutionDirectorAssignmentTest extends TestCase
 
     public function test_unverified_and_unactivated_profiles_cannot_grant_director_access(): void
     {
+        // A dedicated school_director still requires its individual approval,
+        // even when its email has been verified.
+        DB::table('users')->where('id', 22)->update([
+            'email_verified_at' => now(),
+            'verification_status' => 'pending',
+        ]);
+
         foreach ([103, 104, 105] as $id) {
             $this->assertSame(409, $this->assign($id)->status());
         }

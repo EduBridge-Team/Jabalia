@@ -31,6 +31,15 @@ trait UserCreateActions
             'name.required' => 'اسم المؤسسة أو الوزارة مطلوب',
         ]);
         if ($validator->fails()) return response()->json(['error' => $validator->errors()->first()], 422);
+        if (\App\Support\JabaliaAccountPolicy::enforced()) {
+            // Jabalia has a single director account and no ministry accounts.
+            if ($data['role'] !== \App\Support\JabaliaAccountPolicy::DIRECTOR_ROLE) {
+                return response()->json(['error' => 'هذا النوع من الحسابات غير متاح في بوابة المدرسة'], 422);
+            }
+            if (\App\Support\JabaliaAccountPolicy::directorExists()) {
+                return response()->json(['error' => 'يوجد حساب مدير للمدرسة بالفعل، ولا يمكن إنشاء حساب مدير آخر'], 409);
+            }
+        }
         $email = mb_strtolower(trim($data['email']));
         $name = trim($data['name']);
         if ($name === '') return response()->json(['error' => 'الاسم مطلوب'], 422);

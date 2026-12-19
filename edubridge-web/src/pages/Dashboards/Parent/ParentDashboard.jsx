@@ -42,9 +42,6 @@ export default function ParentDashboard() {
     ? lessons.filter((lesson) => String(lesson.title || '').toLowerCase().includes(normalizedQuery))
     : lessons
 
-  const openNoor = () => {
-    document.querySelector('.noor-launcher')?.click()
-  }
 
   return (
     <div className="parent-dashboard-v2" dir="rtl">
@@ -73,7 +70,6 @@ export default function ParentDashboard() {
           children={children}
           conversations={conversations}
           navigate={navigate}
-          openNoor={openNoor}
           visibleLessons={visibleLessons}
         />
       </main>

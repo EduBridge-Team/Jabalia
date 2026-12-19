@@ -1,26 +1,20 @@
-import { getUser } from './api'
 import HashNavigation from './components/HashNavigation'
 import TopBar from './components/TopBar/TopBar'
-import AssistantWidget from './components/Noor/AssistantWidget'
-import VoiceCommandWidget from './components/VoiceCommandWidget/VoiceCommandWidget'
 import AppRoutes from './AppRoutes'
-import { VerificationProvider, useVerification } from './verification'
+import { VerificationProvider } from './verification'
 import './role-portal.css'
 
 export default function App() {
   return <VerificationProvider><VerifiedApp /></VerificationProvider>
 }
 
+// Jabalia has no Noor assistant and no voice commands (see docs/adr/0002).
 function VerifiedApp() {
-  const { verified: identityVerified } = useVerification()
-  const verified = identityVerified || getUser()?.role === 'parent'
   return (
     <div>
       <TopBar />
       <HashNavigation />
       <AppRoutes />
-      {verified && <AssistantWidget />}
-      {verified && <VoiceCommandWidget />}
     </div>
   )
 }

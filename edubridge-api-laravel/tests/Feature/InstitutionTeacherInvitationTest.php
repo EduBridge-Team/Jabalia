@@ -16,7 +16,7 @@ class InstitutionTeacherInvitationTest extends TestCase
         parent::setUp();
         Schema::create('users', function (Blueprint $t) {
             $t->id(); $t->string('name'); $t->string('email');
-            $t->string('role'); $t->timestamp('email_verified_at')->nullable();
+            $t->string('role'); $t->string('password')->nullable(); $t->timestamp('email_verified_at')->nullable(); $t->timestamps();
         });
         Schema::create('organization_user', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('organization_id'); $t->unsignedBigInteger('user_id');
@@ -63,6 +63,64 @@ class InstitutionTeacherInvitationTest extends TestCase
             'organization_id' => 1, 'user_id' => 1, 'role' => 'teacher', 'is_active' => true,
         ]);
         $this->assertSame(422, $this->acceptAs(1)->getStatusCode());
+    }
+
+
+    public function test_valid_invitation_creates_teacher_account_and_membership_once(): void
+    {
+        DB::table('institution_teacher_invitations')->where('id', 1)->update(['email' => 'invited@example.com']);
+        $request = Request::create('/api/teacher-invitations/complete', 'POST', [
+            'token' => str_repeat('a', 64),
+            'name' => 'New Teacher',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+        ]);
+
+        $response = app(InstitutionTeacherInvitationController::class)->complete($request);
+
+        $this->assertSame(201, $response->getStatusCode());
+        $this->assertDatabaseHas('users', [
+            'email' => 'invited@example.com',
+            'name' => 'New Teacher',
+            'role' => 'teacher',
+        ]);
+        $this->assertDatabaseHas('organization_user', [
+            'organization_id' => 1,
+            'role' => 'teacher',
+            'is_active' => true,
+        ]);
+        $this->assertNotSame(
+            'StrongPass123!',
+            DB::table('users')->where('email', 'invited@example.com')->value('password')
+        );
+
+        $again = Request::create('/api/teacher-invitations/complete', 'POST', [
+            'token' => str_repeat('a', 64),
+            'name' => 'New Teacher',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+        ]);
+        $this->assertSame(422, app(InstitutionTeacherInvitationController::class)->complete($again)->getStatusCode());
+    }
+
+    public function test_invitation_completion_rejects_existing_email_and_short_password(): void
+    {
+        $request = Request::create('/api/teacher-invitations/complete', 'POST', [
+            'token' => str_repeat('a', 64),
+            'name' => 'Teacher Duplicate',
+            'password' => 'StrongPass123!',
+            'password_confirmation' => 'StrongPass123!',
+        ]);
+        $this->assertSame(409, app(InstitutionTeacherInvitationController::class)->complete($request)->getStatusCode());
+
+        $request = Request::create('/api/teacher-invitations/complete', 'POST', [
+            'token' => str_repeat('a', 64),
+            'name' => 'New Teacher',
+            'password' => 'short',
+            'password_confirmation' => 'short',
+        ]);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        app(InstitutionTeacherInvitationController::class)->complete($request);
     }
 
     public function test_expired_invitation_is_rejected(): void

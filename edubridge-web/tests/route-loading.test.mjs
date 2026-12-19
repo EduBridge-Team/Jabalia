@@ -52,12 +52,25 @@ function renderRoute(path, role, verified = true) {
 }
 
 test('public and auth pages resolve lazy modules on direct entry', async () => {
-  for (const path of ['/', '/about', '/login', '/register', '/forgot-password', '/reset-password']) {
+  for (const path of ['/', '/login', '/forgot-password', '/reset-password']) {
     const html = await renderRoute(path)
     assert.ok(html.length > 100, `${path} renders content`)
     assert.ok(!html.includes('جارِ تحميل الصفحة'), `${path} resolves its loading state`)
     assert.ok(!html.includes('تعذّر تحميل الصفحة'), `${path} has no chunk error`)
   }
+})
+
+test('public registration and the EduBridge marketing page are not served', async () => {
+  for (const path of ['/register', '/about']) {
+    const html = await renderRoute(path)
+    assert.ok(!html.includes('إنشاء حساب'), `${path} must not offer account creation`)
+    assert.ok(!html.includes('auth-page-register'), `${path} must not render a registration form`)
+  }
+  const login = await renderRoute('/login')
+  assert.ok(!login.includes('/register'), 'login must not link to registration')
+  assert.ok(!login.includes('teacher01@'), 'login must not show sample identifiers')
+  assert.ok(!login.includes('معرّف الدخول الداخلي'), 'login must not mention internal identifiers')
+  assert.ok(!login.includes('للحساب الداخلي'), 'login must not show internal-account hints')
 })
 
 test('each role dashboard resolves inside its existing portal shell', async () => {
@@ -101,12 +114,7 @@ test('protected pages still reject guests before resolving their lazy content', 
   assert.deepEqual(parentLessonPayload(' درس ', ' إرشادات '), { title: 'درس', content: 'إرشادات', target_type: 'parents' })
 })
 
- test('child adaptation entries are available only to specialists', async () => {
-  const { createRoleNavItems } = await server.ssrLoadModule('/src/layouts/rolePortalNavigation.jsx')
-  for (const role of ['parent', 'teacher', 'specialist', 'admin', 'institution', 'ministry']) {
-    const items = createRoleNavItems({ role, homePath: `/${role}`, childrenList: [], conversationCount: 0, navigate() {}, goToProgress() {} })
-    assert.equal(items.some((item) => item.key === 'settings'), role === 'specialist', role)
-  }
+ test('child adaptation pages stay specialist-only', async () => {
   for (const role of ['parent', 'teacher', 'admin']) {
     const html = await renderRoute('/children/10/accessibility', role)
     assert.ok(!html.includes('accessibility-page'), role)
@@ -131,17 +139,16 @@ test('protected pages still reject guests before resolving their lazy content', 
   assert.ok(!page.includes('weekly-report-form-card'))
 })
 
- test('each role menu links only to authorized portal pages', async () => {
-  const { createRoleNavItems } = await server.ssrLoadModule('/src/layouts/rolePortalNavigation.jsx')
+ test('Jabalia menus link only to pages the role may open', async () => {
+  const { jabaliaNavGroups } = await server.ssrLoadModule('/src/layouts/jabaliaNavigation.jsx')
   const { isPortalPathForRole } = await server.ssrLoadModule('/src/portalRoutes.js')
-  for (const role of ['parent', 'teacher', 'specialist', 'admin', 'institution', 'ministry']) {
-    let selected
-    const items = createRoleNavItems({ role, homePath: `/${role}`, childrenList: [], conversationCount: 0, navigate(path) { selected = path }, goToProgress() {} })
-    for (const item of items) {
-      selected = null
-      item.onClick()
-      if (selected) assert.ok(isPortalPathForRole(selected, role), `${role}: ${selected}`)
-    }
+  for (const role of ['institution', 'teacher']) {
+    const paths = jabaliaNavGroups(role).flatMap((group) => group.items.map((item) => item.to))
+    assert.equal(new Set(paths).size, paths.length, `${role}: no duplicate links`)
+    for (const path of paths) assert.ok(isPortalPathForRole(path, role), `${role}: ${path}`)
+  }
+  for (const role of ['parent', 'specialist', 'admin', 'ministry', 'student']) {
+    assert.deepEqual(jabaliaNavGroups(role), [], `${role} has no Jabalia menu`)
   }
 })
 
@@ -166,8 +173,10 @@ test('admin has institution and ministry creation inside account management', as
   }
 })
 
- test('lesson authoring is a standalone page with video controls for teaching roles', async () => {
-  for (const role of ['teacher', 'specialist']) {
+ test('lesson authoring is a standalone page for specialists and closed to Jabalia teachers', async () => {
+  const teacher = await renderRoute('/lessons/new?audience=parents', 'teacher')
+  assert.doesNotMatch(teacher, /lesson-editor-page/)
+  for (const role of ['specialist']) {
     const html = await renderRoute('/lessons/new?audience=parents', role)
     assert.match(html, /lesson-editor-page/)
     assert.match(html, /فيديو الدرس/)
@@ -176,17 +185,46 @@ test('admin has institution and ministry creation inside account management', as
   }
 })
 
-test('institution sidebar exposes operational modules and tracks current section', async () => {
-  const { createRoleNavItems, activeSection } = await server.ssrLoadModule('/src/layouts/rolePortalNavigation.jsx')
-  const items = createRoleNavItems({
-    role: 'institution', homePath: '/institution', childrenList: [],
-    conversationCount: 0, navigate() {}, goToProgress() {},
-  })
-  for (const key of ['schools', 'teachers', 'students', 'timetable', 'attendance', 'substitutions', 'reports']) {
-    assert.ok(items.some((item) => item.key === key), key)
-    assert.equal(activeSection('/institution/' + key, 'institution', '/institution'), key)
+test('director menu: grouped modules without multi-school, support or Noor', async () => {
+  const { jabaliaNavGroups, jabaliaActiveKey } = await server.ssrLoadModule('/src/layouts/jabaliaNavigation.jsx')
+  const items = jabaliaNavGroups('institution').flatMap((group) => group.items)
+  const keys = items.map((item) => item.key)
+  for (const key of ['teachers', 'students', 'academic', 'timetable', 'attendance', 'substitutions', 'reports']) {
+    assert.ok(keys.includes(key), key)
+    assert.equal(jabaliaActiveKey('/institution/' + key, 'institution').key, key)
   }
-  assert.equal(activeSection('/institution', 'institution', '/institution'), 'home')
+  for (const path of ['/institution/schools', '/support', '/lessons', '/school']) {
+    assert.ok(!items.some((item) => item.to === path), path)
+  }
+  assert.ok(!items.some((item) => /نور|الدعم|إدارة المدارس/.test(item.label)))
+  assert.equal(jabaliaActiveKey('/institution', 'institution').key, 'home')
+  const html = await renderRoute('/institution', 'institution')
+  assert.match(html, /aria-expanded/)
+  assert.doesNotMatch(html, /إدارة المدارس|نور|الدعم الفني/)
+})
+
+test('teacher menu: no school administration, lessons, parent lessons, homework or Noor', async () => {
+  const { jabaliaNavGroups, jabaliaActiveKey } = await server.ssrLoadModule('/src/layouts/jabaliaNavigation.jsx')
+  const items = jabaliaNavGroups('teacher').flatMap((group) => group.items)
+  for (const path of ['/school', '/lessons', '/parent-lessons', '/homeworks', '/support']) {
+    assert.ok(!items.some((item) => item.to === path), path)
+  }
+  assert.ok(!items.some((item) => item.to.startsWith('/institution')))
+  assert.equal(jabaliaActiveKey('/children/7/progress', 'teacher').key, 'children')
+  assert.equal(jabaliaActiveKey('/teacher/timetable', 'teacher').key, 'my-timetable')
+  const html = await renderRoute('/teacher', 'teacher')
+  assert.doesNotMatch(html, /إدارة المدرسة|دروس لولي الأمر|الواجبات|نور/)
+})
+
+test('teacher cannot open director or removed pages directly', async () => {
+  for (const path of ['/institution', '/institution/teachers', '/institution/academic', '/school', '/lessons', '/parent-lessons', '/homeworks', '/support']) {
+    const html = await renderRoute(path, 'teacher')
+    assert.doesNotMatch(html, /إدارة المعلمين|إضافة حصة|دروس لولي الأمر/, path)
+  }
+  for (const path of ['/institution/schools', '/support', '/lessons', '/teacher/timetable']) {
+    const html = await renderRoute(path, 'institution')
+    assert.doesNotMatch(html, /المدارس<\/h2>|إرسال تذكرة|جدولي الأسبوعي<\/h1>/, path)
+  }
 })
 
 test('institution hostname resolver does not mistake the main domain for a tenant', async () => {

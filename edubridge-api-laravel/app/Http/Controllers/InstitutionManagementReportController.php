@@ -21,10 +21,21 @@ class InstitutionManagementReportController extends Controller
 
         $students = DB::table('children')->where('organization_id', $organization->id)->count();
 
-        $results = $schools->map(function ($school) use ($organization, $filters) {
+        $hasAcademicYears = \Illuminate\Support\Facades\Schema::hasTable('academic_years')
+            && \Illuminate\Support\Facades\Schema::hasColumn('sections', 'academic_year_id');
+
+        $results = $schools->map(function ($school) use ($organization, $filters, $hasAcademicYears) {
             $sectionIds = DB::table('sections as s')
                 ->join('grades as g', 'g.id', '=', 's.grade_id')
                 ->where('g.school_id', $school->id)->pluck('s.id');
+
+            // Sections of the current academic year only (older years stay in history).
+            $currentSections = $hasAcademicYears
+                ? DB::table('sections as s')
+                    ->join('grades as g', 'g.id', '=', 's.grade_id')
+                    ->join('academic_years as y', 'y.id', '=', 's.academic_year_id')
+                    ->where('g.school_id', $school->id)->where('y.is_current', true)->count()
+                : $sectionIds->count();
 
             $activeEnrollments = DB::table('student_enrollments as e')
                 ->join('children as c', 'c.id', '=', 'e.child_id')
@@ -37,6 +48,7 @@ class InstitutionManagementReportController extends Controller
             if (!empty($filters['from'])) $sessions->whereDate('attendance_date', '>=', $filters['from']);
             if (!empty($filters['to'])) $sessions->whereDate('attendance_date', '<=', $filters['to']);
             $sessionCount = (clone $sessions)->count();
+            $sectionsWithAttendance = (clone $sessions)->distinct()->count('section_id');
 
             $attendance = DB::table('attendance_records as r')
                 ->join('attendance_sessions as a', 'a.id', '=', 'r.attendance_session_id')
@@ -52,9 +64,11 @@ class InstitutionManagementReportController extends Controller
                 'school_id' => $school->id,
                 'school_name' => $school->name,
                 'sections' => $sectionIds->count(),
+                'current_sections' => $currentSections,
                 'active_enrollments' => $activeEnrollments,
                 'timetable_entries' => DB::table('timetable_entries')->where('school_id', $school->id)->count(),
                 'attendance_sessions' => $sessionCount,
+                'sections_with_attendance' => $sectionsWithAttendance,
                 'attendance' => [
                     'present' => (int) ($attendance['present'] ?? 0),
                     'absent' => (int) ($attendance['absent'] ?? 0),

@@ -28,7 +28,8 @@ Start with [`docs/README.md`](docs/README.md) for the complete documentation map
 - **Reverse proxy:** Caddy
 - **Edge:** Cloudflare proxy/WAF/rate limiting
 - **Object storage:** Cloudflare R2
-- **AI assistant:** Noor using server-side Groq configuration
+- **AI assistant:** Noor is disabled in the Jabalia portal ([ADR 0002](docs/adr/0002-remove-noor-and-voice-commands.md))
+- **Accounts:** school director and teachers only ([ADR 0001](docs/adr/0001-director-and-teacher-accounts-only.md)); glossary in [`docs/GLOSSARY.md`](docs/GLOSSARY.md)
 - **Production:** Docker on Oracle Cloud
 
 ## Local development

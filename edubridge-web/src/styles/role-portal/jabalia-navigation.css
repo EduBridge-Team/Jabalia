@@ -1,0 +1,155 @@
+/* ============================================================
+   Jabalia portal navigation (director + teacher)
+   Imported last from role-portal.css so it wins the cascade.
+   Drawer breakpoint: 1100px — keep in sync with PORTAL_DRAWER_QUERY
+   in layouts/RolePortalLayout.jsx.
+   ============================================================ */
+
+.pp-shell .jabalia-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block-end: 12px;
+  scrollbar-width: thin;
+}
+
+.pp-shell .jabalia-nav-single > button,
+.pp-shell .jabalia-nav-group-items > button {
+  min-height: 44px;
+}
+
+.pp-shell .jabalia-nav-group {
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 14px;
+}
+
+.pp-shell .jabalia-nav-group.has-active {
+  border-color: #d6eaf6;
+  background: rgba(237, 247, 252, .55);
+}
+
+.pp-shell .pp-nav .jabalia-nav-group-toggle {
+  width: 100%;
+  min-height: 46px;
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr) auto 17px !important;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--pp-text, #17324d);
+  font: inherit;
+  font-weight: 800;
+  text-align: right;
+  cursor: pointer;
+}
+
+.pp-shell .pp-nav .jabalia-nav-group-toggle:hover {
+  background: #f1f8fd;
+}
+
+.pp-shell .pp-nav .jabalia-nav-group-toggle:focus-visible,
+.pp-shell .pp-nav .jabalia-nav-group-items > button:focus-visible,
+.pp-shell .pp-nav .jabalia-nav-single > button:focus-visible {
+  outline: 3px solid var(--pp-blue, #1769aa);
+  outline-offset: 2px;
+}
+
+.pp-shell .pp-nav .jabalia-nav-group-toggle > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pp-shell .pp-nav .jabalia-nav-group-toggle > em {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--pp-blue, #1769aa);
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  text-align: center;
+}
+
+.pp-shell .jabalia-nav-chevron {
+  transition: transform .18s ease;
+}
+
+/* RTL: the chevron points left (reading direction) when closed, down when open.
+   role-layout.css rotates expanded icons by +90deg; override it explicitly. */
+.pp-shell .pp-nav .jabalia-nav-group-toggle svg.jabalia-nav-chevron {
+  grid-column: 4;
+  transform: none !important;
+}
+
+.pp-shell .pp-nav .jabalia-nav-group-toggle svg.jabalia-nav-chevron.is-expanded {
+  transform: rotate(-90deg) !important;
+}
+
+.pp-shell .jabalia-nav-group-items {
+  display: grid;
+  gap: 2px;
+  padding: 2px 8px 8px 4px;
+}
+
+.pp-shell .jabalia-nav-group-items[hidden] {
+  display: none;
+}
+
+.pp-shell .pp-nav .jabalia-nav-group-items > button {
+  padding-inline-start: 22px;
+  font-weight: 700;
+}
+
+/* Override the shared sidebar's desktop no-wrap rule for director group items. */
+body.role-portal-active .pp-role-institution .jabalia-nav-group-items > button > span {
+  white-space: normal !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-shell .jabalia-nav-chevron { transition: none; }
+}
+
+/* ---------- Single drawer breakpoint ----------
+   final-overrides.css sizes a 196px rail between 901px and 1100px while the
+   drawer rules hide the sidebar off-canvas, leaving an empty strip. Below
+   1100px the sidebar is always the off-canvas drawer and content is full width. */
+@media (max-width: 1100px) {
+  body.role-portal-active .pp-shell {
+    padding-right: 0 !important;
+    padding-left: 0 !important;
+  }
+
+  body.role-portal-active .pp-sidebar.jabalia-sidebar {
+    width: min(320px, 88vw) !important;
+    padding-inline: 12px !important;
+    display: flex;
+    flex-direction: column;
+  }
+
+  body.role-portal-active .pp-sidebar.jabalia-sidebar .pp-brand .pp-brand-logo {
+    width: auto !important;
+  }
+
+  body.role-portal-active .pp-content {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+}
+
+/* No horizontal page scroll from wide tables: they scroll inside their card. */
+.pp-content table {
+  max-width: 100%;
+}
+
+.pp-content .table-scroll,
+.pp-content .institution-panel:has(> table) {
+  overflow-x: auto;
+}

@@ -17,3 +17,6 @@
 @import "./styles/role-portal/audit-followup.css";
 
 @import "./styles/role-portal/design-polish.css";
+
+/* Jabalia navigation and the single drawer breakpoint: must stay last. */
+@import "./styles/role-portal/jabalia-navigation.css";

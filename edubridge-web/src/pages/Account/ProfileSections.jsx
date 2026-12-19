@@ -1,14 +1,12 @@
 import {
   BadgeCheck,
   Bell,
-  Bot,
   ChevronLeft,
   Contrast,
   KeyRound,
   LockKeyhole,
   LogOut,
   Mail,
-  Mic,
   Phone,
   Shield,
   ShieldAlert,
@@ -140,18 +138,6 @@ export function ProfileSettingsSection({ dark, onToggleSetting, onToggleTheme, s
           title="تبديل وضع العرض"
           subtitle={dark ? 'ليلي — اضغط للتبديل إلى الفاتح' : 'فاتح — اضغط للتبديل إلى الليلي'}
           onClick={onToggleTheme}
-        />
-        <ActionCard
-          Icon={Bot}
-          title={settings.assistant_visible ? 'نور ظاهر' : 'نور مخفي'}
-          subtitle="إظهار أو إخفاء المساعد التعليمي على كل أجهزتك"
-          onClick={() => onToggleSetting('assistant_visible')}
-        />
-        <ActionCard
-          Icon={Mic}
-          title={settings.microphone_visible ? 'الأوامر الصوتية مفعّلة' : 'الأوامر الصوتية مخفية'}
-          subtitle="مزامنة ظهور ميكروفون الأوامر الصوتية"
-          onClick={() => onToggleSetting('microphone_visible')}
         />
         <ActionCard
           Icon={Bell}

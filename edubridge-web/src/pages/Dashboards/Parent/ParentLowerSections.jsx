@@ -1,11 +1,10 @@
-import { ArrowLeft, BarChart3, CalendarDays, MessageCircle, PlayCircle, Sparkles } from 'lucide-react'
+import { ArrowLeft, BarChart3, CalendarDays, MessageCircle, PlayCircle } from 'lucide-react'
 import { lessonTimeLabel } from './utils'
 
 export default function ParentLowerSections({
   children,
   conversations,
   navigate,
-  openNoor,
   visibleLessons,
 }) {
   const firstChild = children[0]
@@ -88,9 +87,6 @@ export default function ParentLowerSections({
         </button>
         <button onClick={() => navigate('/conversations')}>
           <MessageCircle size={19} /> التواصل مع المعلم
-        </button>
-        <button onClick={openNoor}>
-          <Sparkles size={19} /> التحدث مع نور
         </button>
       </section>
 

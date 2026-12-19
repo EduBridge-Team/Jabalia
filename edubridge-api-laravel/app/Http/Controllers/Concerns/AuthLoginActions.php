@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use App\Support\SchoolDirectorSession;
 use App\Support\InstitutionInternalSession;
+use App\Support\JabaliaAccountPolicy;
 
 trait AuthLoginActions
 {
@@ -62,6 +63,16 @@ trait AuthLoginActions
                     'error' => 'بيانات الدور للحساب غير مكتملة على السيرفر',
                     'code' => 'AUTH_ROLE_MISSING',
                 ], 500);
+            }
+
+            // Jabalia: only the school director and teachers may sign in.
+            // Checked after the password so the response reveals nothing
+            // about accounts the caller cannot authenticate as.
+            if (($refusal = JabaliaAccountPolicy::refusal($user)) !== null) {
+                return response()->json([
+                    'error' => 'هذا الحساب غير مخوّل بالدخول إلى بوابة المدرسة. تواصل مع مدير المدرسة.',
+                    'code' => 'ACCOUNT_NOT_PERMITTED',
+                ], 403);
             }
 
             if ($user->role === 'school') {

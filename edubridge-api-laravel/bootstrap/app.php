@@ -45,6 +45,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'organization.member' => OrganizationMembershipMiddleware::class,
             'identity.verified' => \App\Http\Middleware\RequireIdentityVerification::class,
             'api.abuse' => ApiAbuseProtection::class,
+            'jabalia.disabled' => \App\Http\Middleware\JabaliaDisabledFeature::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

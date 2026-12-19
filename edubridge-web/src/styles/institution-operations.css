@@ -244,6 +244,9 @@
   .school-workspace-tile { transition: none; }
 }
 
+/* Keep wide timetable content from expanding the portal page's grid track. */
+.institution-timetable-page { grid-template-columns: minmax(0, 1fr); }
+
 /* Jabalia weekly timetable: keyboard-accessible horizontal scrolling on mobile. */
 .institution-operations-page .institution-timetable-scroll { overflow-x: auto; max-width: 100%; margin-top: 12px; }
 .institution-operations-page .institution-timetable-scroll:focus-visible { outline: 3px solid var(--institution-primary, #1f6feb); outline-offset: 3px; }

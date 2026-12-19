@@ -1,79 +1,164 @@
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
-  BookOpen,
+  BarChart3,
   Building2,
-  IdCard,
-  LifeBuoy,
-  MessageCircle,
-  School,
-  Users,
+  CalendarClock,
+  CalendarDays,
+  ClipboardCheck,
+  GraduationCap,
+  Layers3,
+  RefreshCw,
   Search,
+  UserCog,
 } from 'lucide-react'
-import { getUser } from '../../api'
+import { getUser, fetchInstitutionManagementReport } from '../../api'
+import { useInstitution } from '../../institutionContext'
+import { hebronToday } from '../../utils/jabaliaDate.js'
+import '../../styles/jabalia-pages.css'
 
-const QUICK_ACTIONS = [
-  { Icon: BookOpen, title: 'التقارير والإحصائيات', text: 'مؤشرات المدارس والطلاب والمعلمين والحضور الفعلية', to: '/institution/reports' },
-  { Icon: Users, title: 'غياب المعلمين والبدائل', text: 'متابعة غياب المعلمين وتغطية الحصص بمعلمين بدلاء', to: '/institution/substitutions' },
-  { Icon: BookOpen, title: 'الجدول المدرسي', text: 'إدارة الحصص الأسبوعية وتوزيعها على المعلمين والشعب', to: '/institution/timetable' },
-  { Icon: BookOpen, title: 'الحضور والغياب', text: 'تسجيل حضور الطلاب يوميًا وعرض التقارير', to: '/institution/attendance' },
-  { Icon: Users, title: 'إدارة الطلاب', text: 'تسجيل الطلاب الموجودين في المؤسسة داخل الشعب الدراسية', to: '/institution/students' },
-  { Icon: Users, title: 'إدارة المعلمين', text: 'عرض المعلمين وربطهم بالمواد والشعب', to: '/institution/teachers' },
-  { Icon: School, title: 'إدارة المدارس', text: 'إدخال المدرسة الرسمية ومراجعة جاهزية الهيكل والحضور والجدول والمناهج', to: '/institution/schools' },
-  { Icon: Search, title: 'البحث عن طالب', text: 'البحث في الملفات المسموح بعرضها باستخدام رقم الهوية', to: '/search' },
-  { Icon: BookOpen, title: 'مكتبة الدروس', text: 'استعراض المحتوى التعليمي المتاح في المنصة', to: '/lessons' },
-  { Icon: MessageCircle, title: 'المحادثات', text: 'التواصل مع الجهات والمستخدمين المتاحين لك', to: '/conversations' },
-  { Icon: IdCard, title: 'توثيق الحساب', text: 'عرض حالة توثيق حساب المؤسسة واستكمال البيانات', to: '/verify' },
-  { Icon: LifeBuoy, title: 'الدعم', text: 'إرسال استفسار أو طلب مساعدة إلى إدارة المنصة', to: '/support' },
+// Director home (docs/adr/0001). Every number comes from the management
+// report endpoint; nothing here is estimated or sample data.
+
+const SHORTCUTS = [
+  { Icon: ClipboardCheck, title: 'الحضور والغياب', text: 'تسجيل حضور الطلاب اليومي', to: '/institution/attendance' },
+  { Icon: UserCog, title: 'إدارة المعلمين', text: 'الحسابات والتكليفات والوثائق', to: '/institution/teachers' },
+  { Icon: GraduationCap, title: 'إدارة الطلاب', text: 'ملفات الطلاب وتوزيعهم على الشعب', to: '/institution/students' },
+  { Icon: CalendarDays, title: 'الجدول المدرسي', text: 'الحصص الأسبوعية للشعب والمعلمين', to: '/institution/timetable' },
+  { Icon: CalendarClock, title: 'غياب المعلمين والبدائل', text: 'تغطية حصص المعلمين الغائبين', to: '/institution/substitutions' },
+  { Icon: Layers3, title: 'الصفوف والشعب والمواد', text: 'الهيكل الأكاديمي للمدرسة', to: '/institution/academic' },
+  { Icon: BarChart3, title: 'التقارير والإحصائيات', text: 'مؤشرات الحضور والتسجيل', to: '/institution/reports' },
+  { Icon: Search, title: 'البحث عن طالب', text: 'البحث برقم الهوية', to: '/search' },
 ]
+
+/** Follow-up items derived only from real counts. */
+export function directorAlerts(summary, today, isSchoolDay) {
+  if (!summary) return []
+  const alerts = []
+  const sections = (summary.schools || []).reduce((total, school) => total + Number(school.current_sections ?? school.sections ?? 0), 0)
+  const timetable = (summary.schools || []).reduce((total, school) => total + Number(school.timetable_entries || 0), 0)
+  if (Number(summary.active_teachers || 0) === 0) alerts.push({ key: 'teachers', text: 'لا توجد حسابات معلمين مفعّلة بعد.', to: '/institution/teachers', action: 'إدارة المعلمين' })
+  if (sections === 0) alerts.push({ key: 'sections', text: 'لم تُسجّل شعب دراسية بعد.', to: '/institution/academic', action: 'إضافة الصفوف والشعب' })
+  if (sections > 0 && timetable === 0) alerts.push({ key: 'timetable', text: 'الجدول المدرسي فارغ.', to: '/institution/timetable', action: 'فتح الجدول' })
+  if (isSchoolDay && sections > 0 && today) {
+    const missing = Math.max(0, sections - Number(today.sections_with_attendance || 0))
+    if (missing > 0) alerts.push({ key: 'attendance', text: `لم يُسجَّل حضور اليوم لـ ${missing} من ${sections} شعبة حتى الآن.`, to: '/institution/attendance', action: 'تسجيل الحضور' })
+  }
+  const absent = Number(today?.absent || 0)
+  if (absent > 0) alerts.push({ key: 'absent', text: `${absent} حالة غياب طلاب مسجّلة اليوم.`, to: '/institution/attendance', action: 'عرض التفاصيل' })
+  return alerts
+}
+
+function todayTotals(report) {
+  if (!report) return null
+  const schools = report.schools || []
+  return {
+    sections_with_attendance: schools.reduce((total, school) => total + Number(school.sections_with_attendance ?? 0), 0),
+    absent: schools.reduce((total, school) => total + Number(school.attendance?.absent || 0), 0),
+    present: schools.reduce((total, school) => total + Number(school.attendance?.present || 0), 0),
+  }
+}
 
 export default function InstitutionDashboard() {
   const navigate = useNavigate()
   const user = getUser()
+  const { slug, loading: institutionLoading } = useInstitution()
+  const [summary, setSummary] = useState(null)
+  const [today, setToday] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const { date, weekday } = hebronToday()
+  const isSchoolDay = !['Fri', 'Sat'].includes(weekday)
+
+  const load = useCallback(() => {
+    if (!slug) return undefined
+    let active = true
+    setLoading(true)
+    setError('')
+    Promise.all([
+      fetchInstitutionManagementReport(slug),
+      fetchInstitutionManagementReport(slug, { from: date, to: date }),
+    ])
+      .then(([all, todayReport]) => {
+        if (!active) return
+        setSummary(all?.summary ? { ...all.summary, schools: all.schools || [] } : null)
+        setToday(todayTotals(todayReport))
+      })
+      .catch((err) => { if (active) setError(err.message || 'تعذر تحميل مؤشرات المدرسة') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [slug, date])
+
+  useEffect(load, [load])
+
+  const alerts = directorAlerts(summary, today, isSchoolDay)
+  const sections = (summary?.schools || []).reduce((total, school) => total + Number(school.current_sections ?? school.sections ?? 0), 0)
+  const stats = summary ? [
+    { label: 'معلمون مفعّلون', value: summary.active_teachers },
+    { label: 'ملفات الطلاب', value: summary.student_files },
+    { label: 'تسجيلات نشطة في الشعب', value: summary.active_enrollments },
+    { label: 'الشعب الدراسية', value: sections },
+    { label: 'حضور اليوم (حاضر)', value: today?.present ?? 0 },
+    { label: 'غياب اليوم', value: today?.absent ?? 0 },
+  ] : []
 
   return (
-    <div className="role-page role-institution">
-      <main className="container container-wide role-dashboard institution-dashboard-v2">
-        <section className="role-hero">
-          <div className="role-hero-copy">
-            <span className="role-eyebrow"><Building2 size={17} /> لوحة المؤسسة التعليمية</span>
-            <h1>أهلاً، {user?.name || 'المؤسسة التعليمية'}</h1>
-            <p>استخدم الأدوات المتاحة للمؤسسة للوصول إلى المحتوى، البحث والتواصل دون عرض بيانات أو إحصاءات غير موثقة.</p>
-            <div className="role-hero-actions">
-              <button className="btn" onClick={() => navigate('/institution/schools')}><School size={17} /> إدارة المدارس</button>
-              <button className="btn outline" onClick={() => navigate('/conversations')}><MessageCircle size={17} /> المحادثات</button>
-            </div>
+    <div className="role-page role-institution jabalia-page">
+      <main className="container container-wide role-dashboard">
+        <header className="jabalia-page-head">
+          <div>
+            <span className="role-eyebrow"><Building2 size={17} aria-hidden="true" /> لوحة مدير المدرسة</span>
+            <h1>أهلاً، {user?.name || 'مدير المدرسة'}</h1>
+            <p>ملخص اليوم الدراسي والمهام التي تحتاج متابعة.</p>
           </div>
-          <div className="role-hero-mark" aria-hidden="true"><Building2 size={68} /></div>
+          <button className="btn outline" type="button" onClick={load} disabled={loading || institutionLoading}>
+            <RefreshCw size={16} aria-hidden="true" /> تحديث
+          </button>
+        </header>
+
+        <section className="institution-panel" aria-labelledby="summary-heading">
+          <h2 id="summary-heading">ملخص المدرسة</h2>
+          {loading && <p role="status">جارِ تحميل الإحصائيات…</p>}
+          {error && <p className="state error" role="alert">{error}</p>}
+          {!loading && !error && summary && (
+            <div className="jabalia-stats">
+              {stats.map((stat) => (
+                <div className="jabalia-stat" key={stat.label}>
+                  <b>{stat.value ?? '—'}</b>
+                  <small>{stat.label}</small>
+                </div>
+              ))}
+            </div>
+          )}
+          {!loading && !error && !summary && <p>لا توجد مؤشرات متاحة حالياً.</p>}
         </section>
 
-        <section className="institution-panel">
-          <div className="section-heading compact">
-            <div>
-              <h2>أدوات المؤسسة</h2>
-              <p>تظهر هنا فقط الإجراءات المتاحة فعلياً لحساب المؤسسة.</p>
-            </div>
-          </div>
-          <div className="institution-actions">
-            {QUICK_ACTIONS.map(({ Icon, title, text, to }) => (
-              <button key={title} onClick={() => navigate(to)}>
-                <span><Icon /></span>
+        {!loading && !error && summary && (
+          <section className="institution-panel" aria-labelledby="alerts-heading">
+            <h2 id="alerts-heading">تحتاج متابعة</h2>
+            <ul className="jabalia-alerts">
+              {alerts.length === 0 && <li className="is-ok">لا توجد مهام معلّقة حالياً.</li>}
+              {alerts.map((alert) => (
+                <li key={alert.key}>
+                  <span>{alert.text}</span>
+                  <button className="btn outline" type="button" onClick={() => navigate(alert.to)}>{alert.action}</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section className="institution-panel" aria-labelledby="shortcuts-heading">
+          <h2 id="shortcuts-heading">اختصارات</h2>
+          <div className="jabalia-shortcuts">
+            {SHORTCUTS.map(({ Icon, title, text, to }) => (
+              <button key={to} type="button" onClick={() => navigate(to)}>
+                <span><Icon size={20} aria-hidden="true" /></span>
                 <span><b>{title}</b><small>{text}</small></span>
-                <ArrowLeft size={18} />
+                <ArrowLeft size={18} aria-hidden="true" />
               </button>
             ))}
-          </div>
-        </section>
-
-        <section className="institution-panel activity-panel">
-          <div className="section-heading compact">
-            <div>
-              <h2>بيانات المؤسسة</h2>
-              <p>لن نعرض أعداد أعضاء أو حالات أو جلسات قبل ربطها بمؤسسة محددة في قاعدة البيانات.</p>
-            </div>
-          </div>
-          <div className="state">
-            استخدم «إدارة المدارس» لإدخال بيانات مدرسة التجربة الرسمية ومتابعة جاهزية تشغيلها.
           </div>
         </section>
       </main>

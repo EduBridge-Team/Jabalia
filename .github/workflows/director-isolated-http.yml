@@ -43,6 +43,9 @@ jobs:
       SESSION_DRIVER: file
       DIRECTOR_STAGING_SYNTHETIC: '1'
       JWT_SECRET: synthetic-ci-jwt-secret-only-not-for-real-use
+      # Shared EduBridge Flutter contract roles; the Jabalia login policy (ADR 0001)
+      # has its own tests and is deliberately off in this synthetic server.
+      JABALIA_RESTRICT_LOGIN: "false"
     steps:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2

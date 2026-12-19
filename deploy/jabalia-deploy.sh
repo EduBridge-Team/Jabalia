@@ -37,17 +37,22 @@ compose() {
     "$@"
 }
 
-# Reuse the existing validation so Noor/Groq cannot silently disappear in the
-# institution deployment.
-echo "==> Checking resolved Noor configuration..."
-compose config --format json | python3 "$ROOT/deploy/check-noor-config.py"
+# Noor is disabled in Jabalia (docs/adr/0002), so no Groq configuration is
+# required. Only validate that the compose file resolves.
+echo "==> Validating compose configuration..."
+compose config --quiet
 
 echo "==> Ensuring shared network and Jabalia-only database volume exist..."
 docker network inspect edubridge-net >/dev/null 2>&1 || docker network create edubridge-net >/dev/null
 docker volume inspect edubridge-jabalia-postgres-data >/dev/null 2>&1 || docker volume create edubridge-jabalia-postgres-data >/dev/null
 
-echo "==> Starting isolated Jabalia PostgreSQL..."
-compose up -d postgres
+# Never restart a running database during an application release.
+if [[ "$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}unknown{{end}}' edubridge-jabalia-postgres 2>/dev/null || true)" == "healthy" ]]; then
+  echo "==> Jabalia PostgreSQL already healthy; leaving it untouched."
+else
+  echo "==> Starting isolated Jabalia PostgreSQL (first deployment)..."
+  compose up -d postgres
+fi
 
 for _ in {1..30}; do
   status="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}unknown{{end}}' edubridge-jabalia-postgres 2>/dev/null || true)"

@@ -164,35 +164,7 @@ export async function login(email, password) {
   return data.user;
 }
 
-// تسجيل الدخول عبر Google — الدور يُستخدم فقط عند إنشاء حساب Google لأول مرة.
-export async function googleLogin(idToken, role = null) {
-  const data = await request("/auth/google", {
-    method: "POST",
-    body: JSON.stringify({
-      id_token: idToken,
-      ...(role ? { role } : {}),
-    }),
-  });
-  localStorage.removeItem("token");
-  localStorage.setItem(SESSION_MARKER_KEY, "1");
-  localStorage.setItem("user", JSON.stringify(data.user));
-  return data.user;
-}
 
-// إنشاء حساب جديد (رقم الهوية اختياري — يُستكمل توثيقه لاحقاً)
-export function register(name, email, password, role, nationalId, specialty) {
-  return request("/auth/register", {
-    method: "POST",
-    body: JSON.stringify({
-      name,
-      email,
-      password,
-      role,
-      ...(nationalId ? { national_id: nationalId } : {}),
-      ...(specialty ? { specialty } : {}),
-    }),
-  });
-}
 
 export function forgotPassword(email) {
   return request("/auth/forgot-password", {
@@ -208,9 +180,3 @@ export function resetPassword(email, token, password) {
   });
 }
 
-export function resendEmailVerification(email) {
-  return request("/auth/resend-verification", {
-    method: "POST",
-    body: JSON.stringify({ email }),
-  });
-}

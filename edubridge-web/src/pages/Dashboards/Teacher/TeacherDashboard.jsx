@@ -1,212 +1,141 @@
-// لوحة تحكم المعلّم — الدروس والأطفال وإضافة/تعديل/حذف الدروس
-import { useCallback, useEffect, useState } from 'react'
+// لوحة المعلّم في جباليا — حصص اليوم، حضور الشعبة، الطلاب، واختصارات العمل اليومي.
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import {
-  getUser,
-  fetchChildren,
-  fetchLessons,
-  fetchDisabilityTypes,
-  deleteLesson,
-} from '../../../api'
-import { BookOpen, Plus, Users } from 'lucide-react'
-import LessonFormModal from './LessonFormModal'
+  ArrowLeft,
+  BarChart3,
+  CalendarDays,
+  MessageCircle,
+  RefreshCw,
+  Search,
+  Stethoscope,
+  Users,
+} from 'lucide-react'
+import { getUser, fetchChildren, fetchMyTimetable } from '../../../api'
 import TeacherChildrenSection from './TeacherChildrenSection'
-import TeacherLessonsSection from './TeacherLessonsSection'
-import TeacherLessonViewer from './TeacherLessonViewer'
 import JabaliaHomeroomAttendancePanel from '../../../components/Teacher/JabaliaHomeroomAttendancePanel'
+import { hebronToday } from '../../../utils/jabaliaDate.js'
+import '../../../styles/jabalia-pages.css'
+
+const ISO_BY_SHORT_DAY = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 }
+
+const SHORTCUTS = [
+  { Icon: CalendarDays, title: 'جدولي الأسبوعي', text: 'حصصك في الأسبوع الحالي', to: '/teacher/timetable' },
+  { Icon: Users, title: 'طلابي', text: 'ملفات الطلاب الذين تتابعهم', to: '/children' },
+  { Icon: BarChart3, title: 'التقارير الأسبوعية', text: 'متابعة تقدّم الطلاب', to: '/weekly-reports' },
+  { Icon: Stethoscope, title: 'دراسات الحالة', text: 'النقاشات المهنية حول الطلاب', to: '/case-discussions' },
+  { Icon: Search, title: 'البحث عن طالب', text: 'البحث برقم الهوية', to: '/search' },
+  { Icon: MessageCircle, title: 'المحادثات', text: 'التواصل مع مدير المدرسة', to: '/conversations' },
+]
 
 export default function TeacherDashboard() {
   const me = getUser()
-  const role = me?.role
   const navigate = useNavigate()
-  const [lessons, setLessons] = useState([])
   const [children, setChildren] = useState([])
-  const [types, setTypes] = useState([])
-  const [query, setQuery] = useState('')
+  const [timetable, setTimetable] = useState([])
+  const [substitutions, setSubstitutions] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [editing, setEditing] = useState(null)
-  const [viewing, setViewing] = useState(null)
-  const [speaking, setSpeaking] = useState(false)
-  const [deletingId, setDeletingId] = useState(null)
+  const { date, weekday } = hebronToday()
+  const todayIso = ISO_BY_SHORT_DAY[weekday]
 
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
-    try {
-      const [l, c, t] = await Promise.all([
-        fetchLessons(),
-        fetchChildren(),
-        fetchDisabilityTypes(),
-      ])
-      setLessons(l.lessons || [])
-      setChildren(c.children || [])
-      setTypes(t.disability_types || [])
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
+    const [childrenResult, timetableResult] = await Promise.allSettled([fetchChildren(), fetchMyTimetable()])
+    if (childrenResult.status === 'fulfilled') setChildren(childrenResult.value?.children || [])
+    if (timetableResult.status === 'fulfilled') {
+      setTimetable(timetableResult.value?.timetable || [])
+      setSubstitutions(timetableResult.value?.substitutions || [])
     }
+    const failed = [childrenResult, timetableResult].filter((result) => result.status === 'rejected')
+    if (failed.length) setError(failed[0].reason?.message || 'تعذر تحميل بعض البيانات')
+    setLoading(false)
   }, [])
 
   useEffect(() => {
-    if (role !== 'teacher') return undefined
-    load()
-    return () => window.speechSynthesis?.cancel()
-  }, [load, role])
+    if (me?.role === 'teacher') load()
+  }, [load, me?.role])
+
+  const todayPeriods = useMemo(
+    () => timetable.filter((entry) => Number(entry.weekday) === todayIso)
+      .sort((a, b) => Number(a.period_number) - Number(b.period_number)),
+    [timetable, todayIso],
+  )
+  const todaySubstitutions = substitutions.filter((item) => item.class_date === date)
 
   if (!me || me.role !== 'teacher') {
     return <Navigate to="/" replace />
   }
 
-  const typeName = (id) => types.find((t) => Number(t.id) === Number(id))?.name
-  const ownsLesson = (lesson) => Number(lesson.teacher_id) === Number(me.id)
-
-  const filtered = lessons.filter(
-    (l) =>
-      !query.trim() ||
-      (l.title || '').includes(query.trim()) ||
-      (l.content || '').includes(query.trim())
-  )
-
-  const onUpdated = (lesson) => {
-    setLessons((list) => list.map((item) => Number(item.id) === Number(lesson.id) ? lesson : item))
-    setViewing((current) => Number(current?.id) === Number(lesson.id) ? lesson : current)
-    setEditing(null)
-  }
-
-  const handleDelete = async (lesson) => {
-    if (!ownsLesson(lesson) || deletingId) return
-    if (!window.confirm(`هل تريد حذف درس «${lesson.title}»؟ لا يمكن التراجع عن الحذف.`)) return
-
-    setDeletingId(lesson.id)
-    try {
-      await deleteLesson(lesson.id)
-      setLessons((list) => list.filter((item) => Number(item.id) !== Number(lesson.id)))
-      if (Number(viewing?.id) === Number(lesson.id)) setViewing(null)
-      if (Number(editing?.id) === Number(lesson.id)) setEditing(null)
-    } catch (err) {
-      window.alert(err.message || 'تعذّر حذف الدرس')
-    } finally {
-      setDeletingId(null)
-    }
-  }
-
-  const toggleSpeak = (lesson) => {
-    const synth = window.speechSynthesis
-    if (!synth) return
-    if (speaking) {
-      synth.cancel()
-      setSpeaking(false)
-      return
-    }
-    const utter = new SpeechSynthesisUtterance(
-      [lesson.title, lesson.content].filter(Boolean).join('. ')
-    )
-    utter.lang = 'ar'
-    utter.rate = 0.85
-    utter.onend = () => setSpeaking(false)
-    setSpeaking(true)
-    synth.speak(utter)
-  }
-
   return (
-    <div className="role-page role-teacher">
-      <main className="container container-wide role-dashboard teacher-dashboard-v2">
-        <section className="teacher-hero">
-          <div className="teacher-hero-copy">
+    <div className="role-page role-teacher jabalia-page">
+      <main className="container container-wide role-dashboard">
+        <header className="jabalia-page-head">
+          <div>
             <span className="role-eyebrow">لوحة المعلّم</span>
             <h1>مرحباً {me.name}</h1>
-            <p>تابع طلابك، نظّم دروسك، وابدأ المحتوى الجديد من مكان واحد.</p>
-            <div className="teacher-hero-actions">
-              <button className="btn" onClick={() => navigate('/lessons/new')}>
-                <Plus size={18} /> إضافة درس جديد
-              </button>
-            </div>
+            <p>حصص اليوم وحضور شعبتك وطلابك في مكان واحد.</p>
           </div>
+          <button className="btn outline" type="button" onClick={load} disabled={loading}>
+            <RefreshCw size={16} aria-hidden="true" /> تحديث
+          </button>
+        </header>
 
-          <div className="teacher-overview" aria-label="ملخص لوحة المعلّم">
-            <article>
-              <span><BookOpen size={21} /></span>
-              <strong>{lessons.length}</strong>
-              <small>درس متاح</small>
-            </article>
-            <article>
-              <span><Users size={21} /></span>
-              <strong>{children.length}</strong>
-              <small>طفل متابع</small>
-            </article>
+        <section className="institution-panel" aria-labelledby="teacher-summary">
+          <h2 id="teacher-summary">ملخص اليوم</h2>
+          {error && <p className="state error" role="alert">{error}</p>}
+          <div className="jabalia-stats">
+            <div className="jabalia-stat"><b>{loading ? '…' : todayPeriods.length}</b><small>حصص اليوم</small></div>
+            <div className="jabalia-stat"><b>{loading ? '…' : todaySubstitutions.length}</b><small>حصص إشغال اليوم</small></div>
+            <div className="jabalia-stat"><b>{loading ? '…' : timetable.length}</b><small>حصص الأسبوع</small></div>
+            <div className="jabalia-stat"><b>{loading ? '…' : children.length}</b><small>طلاب متابَعون</small></div>
           </div>
+        </section>
+
+        <section className="institution-panel" aria-labelledby="today-periods">
+          <h2 id="today-periods">حصصي اليوم</h2>
+          {!loading && todayPeriods.length === 0 && todaySubstitutions.length === 0 && (
+            <p className="state">لا توجد حصص مسندة إليك اليوم.</p>
+          )}
+          {(todayPeriods.length > 0 || todaySubstitutions.length > 0) && (
+            <ul className="jabalia-alerts">
+              {todayPeriods.map((entry) => (
+                <li key={`p-${entry.id}`} className="is-ok">
+                  <span>الحصة {entry.period_number}: <b>{entry.subject_name}</b> — {entry.grade_name} / {entry.section_name}</span>
+                </li>
+              ))}
+              {todaySubstitutions.map((item) => (
+                <li key={`s-${item.id}`}>
+                  <span>إشغال — الحصة {item.period_number}: <b>{item.subject_name}</b> — {item.grade_name} / {item.section_name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <JabaliaHomeroomAttendancePanel />
 
-        {loading ? (
-          <div className="state">
-            <div className="spinner" />
-            جارِ التحميل...
+        <section className="institution-panel" aria-labelledby="teacher-shortcuts">
+          <h2 id="teacher-shortcuts">اختصارات</h2>
+          <div className="jabalia-shortcuts">
+            {SHORTCUTS.map(({ Icon, title, text, to }) => (
+              <button key={to} type="button" onClick={() => navigate(to)}>
+                <span><Icon size={20} aria-hidden="true" /></span>
+                <span><b>{title}</b><small>{text}</small></span>
+                <ArrowLeft size={18} aria-hidden="true" />
+              </button>
+            ))}
           </div>
-        ) : error ? (
-          <div className="state">
-            <div className="error-box">{error}</div>
-            <button className="btn" style={{ marginTop: 16 }} onClick={load}>
-              إعادة المحاولة
-            </button>
-          </div>
-        ) : (
-          <div className="dashboard-grid teacher-dashboard-grid">
-            <TeacherLessonsSection
-              deletingId={deletingId}
-              filtered={filtered}
-              lessons={lessons}
-              onDelete={handleDelete}
-              onEdit={setEditing}
-              onQueryChange={setQuery}
-              onView={setViewing}
-              ownsLesson={ownsLesson}
-              query={query}
-              typeName={typeName}
-            />
+        </section>
 
-            <TeacherChildrenSection
-              children={children}
-              onOpenChild={(child) => navigate(`/children/${child.id}`, {
-                state: { childName: child.name },
-              })}
-            />
-          </div>
+        {!loading && (
+          <TeacherChildrenSection
+            children={children}
+            onOpenChild={(child) => navigate(`/children/${child.id}`, { state: { childName: child.name } })}
+          />
         )}
       </main>
-
-
-      {editing && (
-        <LessonFormModal
-          types={types}
-          lesson={editing}
-          onClose={() => setEditing(null)}
-          onSaved={onUpdated}
-        />
-      )}
-
-      <TeacherLessonViewer
-        deletingId={deletingId}
-        lesson={viewing}
-        onClose={() => {
-          window.speechSynthesis?.cancel()
-          setSpeaking(false)
-          setViewing(null)
-        }}
-        onDelete={handleDelete}
-        onEdit={(lesson) => {
-          setEditing(lesson)
-          setViewing(null)
-        }}
-        onToggleSpeak={toggleSpeak}
-        ownsLesson={ownsLesson}
-        speaking={speaking}
-        typeName={typeName}
-      />
     </div>
   )
 }
-

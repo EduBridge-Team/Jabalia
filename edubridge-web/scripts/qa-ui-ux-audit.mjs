@@ -68,20 +68,22 @@ async function assertFocused(locator) { await locator.page().waitForFunction(sel
 
 try {
   await mkdir(artifacts, { recursive: true })
-  await test('registration fits all five viewports and both password fields remain reachable', async () => {
+  await test('registration is closed: /register redirects to a login that fits all five viewports', async () => {
     const c = await context()
     try {
       const page = await c.newPage()
       for (const width of [320, 390, 720, 1280, 1920]) {
         await page.setViewportSize({ width, height: 900 })
         await page.goto(origin + '/register')
+        await page.waitForURL(url => url.pathname === '/login')
         await page.getByRole('heading', { level: 1 }).waitFor()
         await page.evaluate(() => document.fonts.ready)
         await assertFits(page)
-        await page.locator('#confirm').scrollIntoViewIfNeeded()
-        assert.ok(await page.locator('#confirm').isVisible())
-        await page.getByRole('button', { name: 'إنشاء الحساب', exact: true }).scrollIntoViewIfNeeded()
-        await page.screenshot({ path: `${artifacts}/register-${width}.png`, fullPage: true })
+        assert.equal(await page.locator('#confirm').count(), 0, 'No registration form')
+        assert.equal(await page.locator('a[href="/register"], button:has-text("إنشاء حساب")').count(), 0, 'No registration control')
+        await page.locator('#password').scrollIntoViewIfNeeded()
+        assert.ok(await page.locator('#password').isVisible())
+        await page.screenshot({ path: `${artifacts}/login-${width}.png`, fullPage: true })
       }
     } finally { await c.close() }
   })
@@ -89,7 +91,7 @@ try {
     const c = await context()
     try {
       const page = await c.newPage()
-      await page.goto(origin + '/about')
+      await page.goto(origin + '/')
       const trigger = page.locator('.hamburger')
       await trigger.click()
       const panel = page.locator('#topbar-menu')
@@ -99,7 +101,7 @@ try {
       await page.keyboard.press('Tab')
       await assertFocused(first)
       await first.press('Shift+Tab')
-      await assertFocused(panel.getByRole('button', { name: 'إنشاء حساب', exact: true }))
+      await assertFocused(panel.locator('a:visible, button:visible').last())
       await page.keyboard.press('Tab')
       await assertFocused(first)
       await page.keyboard.press('Escape')
