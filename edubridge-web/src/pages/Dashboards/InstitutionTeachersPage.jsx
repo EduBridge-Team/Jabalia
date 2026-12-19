@@ -384,7 +384,7 @@ export default function InstitutionTeachersPage() {
             <p>اعرض المعلمين المعتمدين في المؤسسة واربطهم بالمواد والشعب المسجلة فعليًا.</p>
           </div>
         </section>
-        <InstitutionInternalTeachersPanel slug={slug} onCreated={() => { reloadMemberships(); refresh() }} />
+        <InstitutionInternalTeachersPanel key={slug} slug={slug} onCreated={() => { reloadMemberships(); refresh() }} />
         <section className="institution-panel">
            <h2>دعوة معلم جديد</h2>
           <p>يجب أن يسجّل المعلم بحساب معلم ويؤكد بريده الإلكتروني قبل قبول الدعوة.</p>
