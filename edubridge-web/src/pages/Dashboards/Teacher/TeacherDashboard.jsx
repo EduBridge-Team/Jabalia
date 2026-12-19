@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   BarChart3,
   CalendarDays,
+  ClipboardPenLine,
   MessageCircle,
   RefreshCw,
   Search,
@@ -20,6 +21,7 @@ import '../../../styles/jabalia-pages.css'
 const ISO_BY_SHORT_DAY = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 }
 
 const SHORTCUTS = [
+  { Icon: ClipboardPenLine, title: 'التحضير والخطط التدريسية', text: 'إرسال الطلبات ومتابعة اعتمادها', to: '/teacher/teaching-submissions' },
   { Icon: CalendarDays, title: 'جدولي الأسبوعي', text: 'حصصك في الأسبوع الحالي', to: '/teacher/timetable' },
   { Icon: Users, title: 'طلابي', text: 'ملفات الطلاب الذين تتابعهم', to: '/children' },
   { Icon: BarChart3, title: 'التقارير الأسبوعية', text: 'متابعة تقدّم الطلاب', to: '/weekly-reports' },
