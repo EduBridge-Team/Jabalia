@@ -104,6 +104,9 @@ export function fetchInstitutionInternalTeachers(slug, afterId = null) {
 export function createInstitutionInternalTeacher(slug, payload) {
   return request(tenantPath(slug, '/internal-teachers'), { method: 'POST', body: JSON.stringify(payload) })
 }
+export function previewInstitutionInternalTeacherRoster(slug, usernames) {
+  return request(tenantPath(slug, '/internal-teachers/bulk-preview'), { method: 'POST', body: JSON.stringify({ usernames }) })
+}
 export function bulkCreateInstitutionInternalTeachers(slug, accounts) {
   return request(tenantPath(slug, '/internal-teachers/bulk'), { method: 'POST', body: JSON.stringify({ accounts }) })
 }
