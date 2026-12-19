@@ -16,7 +16,7 @@ class InstitutionTimetableCreateFields extends StatefulWidget {
 class _InstitutionTimetableCreateFieldsState extends State<InstitutionTimetableCreateFields> {
   final _form = GlobalKey<FormState>();
   final _period = TextEditingController(), _start = TextEditingController(), _end = TextEditingController(), _room = TextEditingController();
-  int? _year, _section, _subject, _day, _teacher = 0;
+  int? _year, _term, _section, _subject, _day, _teacher = 0;
   String? _optional(String value) => value.trim().isEmpty ? null : value.trim();
   @override
   void dispose() {
@@ -24,7 +24,7 @@ class _InstitutionTimetableCreateFieldsState extends State<InstitutionTimetableC
   }
   Future<void> _submit() async {
     if (!widget.enabled || !(_form.currentState?.validate() ?? false)) return;
-    await widget.onSubmit(TimetableEntryDraft(yearId: _year!, sectionId: _section!, subjectId: _subject!,
+    await widget.onSubmit(TimetableEntryDraft(yearId: _year!, termId: _term, sectionId: _section!, subjectId: _subject!,
       teacherId: _teacher == 0 ? null : _teacher, weekday: _day!, period: int.parse(_period.text.trim()),
       startsAt: _optional(_start.text), endsAt: _optional(_end.text), room: _optional(_room.text)));
   }
@@ -32,6 +32,8 @@ class _InstitutionTimetableCreateFieldsState extends State<InstitutionTimetableC
   Widget build(BuildContext context) {
     final l = context.l10n, data = widget.data;
     final academic = data.timetable.academic;
+    final terms = academic.curriculum.terms.where((term) => term.yearId == _year).toList();
+    if (_term != null && !terms.any((term) => term.id == _term)) _term = null;
     final sections = academic.sections.where((s) => s.yearId == _year).toList();
     final subjects = academic.curriculum.subjects.where((s) => s.active).toList();
     if (_year != null && !academic.years.any((y) => y.id == _year)) { _year = null; _section = null; }
@@ -43,7 +45,11 @@ class _InstitutionTimetableCreateFieldsState extends State<InstitutionTimetableC
       Text(academic.school.name, style: Theme.of(context).textTheme.titleLarge),
       AcademicChoiceField(key: const ValueKey('timetable-create-year'), label: l.academicYears,
         options: {for (final year in academic.years) year.id: year.name}, value: _year, requiredMessage: l.academicRequired,
-        onChanged: widget.enabled ? (v) => setState(() { _year = v; _section = null; }) : null),
+        onChanged: widget.enabled ? (v) => setState(() { _year = v; _term = null; _section = null; }) : null),
+      if (academic.organizationSlug == 'jabalia' && terms.isNotEmpty)
+        AcademicChoiceField(key: const ValueKey('timetable-create-term'), label: l.curriculumTerms,
+          options: {for (final term in terms) term.id: term.name}, value: _term, requiredMessage: l.academicRequired,
+          onChanged: widget.enabled ? (v) => setState(() => _term = v) : null),
       AcademicChoiceField(key: const ValueKey('timetable-create-section'), label: l.academicSections,
         options: {for (final section in sections) section.id: data.timetable.sectionLabel(section.id)},
         value: _section, requiredMessage: l.academicRequired,
