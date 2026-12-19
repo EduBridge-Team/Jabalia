@@ -13,6 +13,7 @@ use App\Http\Controllers\InstitutionStudentEnrollmentController;
 use App\Http\Controllers\InstitutionSchoolController;
 use App\Http\Controllers\InstitutionSubstitutionController;
 use App\Http\Controllers\InstitutionTimetableController;
+use App\Http\Controllers\JabaliaTeachingSubmissionController;
 use Illuminate\Support\Facades\Route;
 
 
@@ -85,6 +86,10 @@ Route::prefix('/institutions/{organizationSlug}')
             ->whereNumber('school')->whereNumber('assignment')->middleware('throttle:10,1');
         Route::get('/schools/{school}/subject-quotas', [\App\Http\Controllers\JabaliaSubjectQuotaController::class, 'index'])->whereNumber('school');
         Route::put('/schools/{school}/subject-quotas', [\App\Http\Controllers\JabaliaSubjectQuotaController::class, 'update'])->whereNumber('school');
+        Route::get('/schools/{school}/teaching-submissions', [JabaliaTeachingSubmissionController::class, 'review'])
+            ->whereNumber('school')->middleware('throttle:60,1');
+        Route::post('/schools/{school}/teaching-submissions/{submission}/approve', [JabaliaTeachingSubmissionController::class, 'approve'])
+            ->whereNumber(['school', 'submission'])->middleware('throttle:20,1');
         // Jabalia-only supervision: institution membership enforced by this route group.
         Route::get('/schools/{school}/supervisor-visits', [\App\Http\Controllers\JabaliaSupervisorVisitController::class, 'index'])->whereNumber('school');
         Route::post('/schools/{school}/supervisor-visits', [\App\Http\Controllers\JabaliaSupervisorVisitController::class, 'store'])->whereNumber('school')->middleware('throttle:10,1');
@@ -172,6 +177,15 @@ Route::prefix('/institutions/{organizationSlug}')
 Route::get('/institutions/{organizationSlug}/my-timetable', [\App\Http\Controllers\JabaliaTeacherTimetableController::class, 'index'])
     ->where(['organizationSlug' => '[a-z0-9][a-z0-9-]{1,79}'])
     ->middleware(['organization.member:teacher', 'throttle:60,1']);
+
+Route::prefix('/institutions/{organizationSlug}/my-teaching-submissions')
+    ->where(['organizationSlug' => '[a-z0-9][a-z0-9-]{1,79}'])
+    ->middleware('organization.member:teacher')
+    ->group(function () {
+        Route::get('/options', [JabaliaTeachingSubmissionController::class, 'options'])->middleware('throttle:60,1');
+        Route::get('/', [JabaliaTeachingSubmissionController::class, 'mine'])->middleware('throttle:60,1');
+        Route::post('/', [JabaliaTeachingSubmissionController::class, 'submit'])->middleware('throttle:20,1');
+    });
 
 Route::prefix('/institutions/{organizationSlug}/homeroom')
     ->where(['organizationSlug' => '[a-z0-9][a-z0-9-]{1,79}'])
