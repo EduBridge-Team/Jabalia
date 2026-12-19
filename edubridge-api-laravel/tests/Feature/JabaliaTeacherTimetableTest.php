@@ -24,10 +24,13 @@ class JabaliaTeacherTimetableTest extends TestCase
         Schema::create('organization_user', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('organization_id'), $t->unsignedBigInteger('user_id'), $t->string('role'), $t->boolean('is_active')->default(true)]);
         Schema::create('academic_years', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('school_id'), $t->boolean('is_current')->default(false)]);
         Schema::create('grades', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('school_id'), $t->string('name')]);
-        Schema::create('sections', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('grade_id'), $t->unsignedBigInteger('academic_year_id'), $t->string('name')]);
+        Schema::create('sections', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('grade_id'), $t->unsignedBigInteger('academic_year_id'), $t->string('name'), $t->unsignedBigInteger('homeroom_teacher_id')->nullable()]);
         Schema::create('subjects', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('school_id'), $t->string('name')]);
+        Schema::create('academic_terms', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('academic_year_id'); $t->date('starts_on'); $t->date('ends_on');
+        });
         Schema::create('timetable_entries', function (Blueprint $t) {
-            $t->id(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('academic_year_id');
+            $t->id(); $t->unsignedBigInteger('academic_term_id')->nullable(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('academic_year_id');
             $t->unsignedBigInteger('section_id'); $t->unsignedBigInteger('subject_id');
             $t->unsignedBigInteger('teacher_id')->nullable(); $t->unsignedTinyInteger('weekday');
             $t->unsignedTinyInteger('period_number'); $t->time('starts_at')->nullable();
@@ -80,7 +83,7 @@ class JabaliaTeacherTimetableTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['class_substitutions', 'timetable_entries', 'subjects', 'sections', 'grades', 'academic_years',
+        foreach (['class_substitutions', 'timetable_entries','academic_terms', 'subjects', 'sections', 'grades', 'academic_years',
             'organization_user', 'users', 'schools', 'organizations'] as $table) {
             Schema::dropIfExists($table);
         }
@@ -105,6 +108,44 @@ class JabaliaTeacherTimetableTest extends TestCase
 
         $other = app(JabaliaTeacherTimetableController::class)->index($this->request(102), 'jabalia')->getData(true);
         $this->assertSame([2], array_column($other['timetable'], 'id'));
+    }
+
+    public function test_homeroom_view_is_read_only_scope_and_only_shows_the_effective_semester(): void
+    {
+        DB::table('sections')->whereIn('id', [21, 22, 24])->update(['homeroom_teacher_id' => 101]);
+        DB::table('academic_terms')->insert([
+            ['id' => 11, 'academic_year_id' => 1, 'starts_on' => '2026-09-01', 'ends_on' => '2027-01-19'],
+            ['id' => 12, 'academic_year_id' => 1, 'starts_on' => '2027-01-20', 'ends_on' => '2027-06-15'],
+        ]);
+        DB::table('timetable_entries')->insert([
+            ['id'=>11, 'school_id'=>10, 'academic_year_id'=>1, 'academic_term_id'=>11, 'section_id'=>21, 'subject_id'=>1, 'teacher_id'=>101, 'weekday'=>1, 'period_number'=>1],
+            ['id'=>12, 'school_id'=>10, 'academic_year_id'=>1, 'academic_term_id'=>11, 'section_id'=>21, 'subject_id'=>1, 'teacher_id'=>102, 'weekday'=>1, 'period_number'=>2],
+            ['id'=>13, 'school_id'=>10, 'academic_year_id'=>1, 'academic_term_id'=>12, 'section_id'=>21, 'subject_id'=>1, 'teacher_id'=>101, 'weekday'=>1, 'period_number'=>1],
+        ]);
+        $controller = app(JabaliaTeacherTimetableController::class);
+        $homeroom = $controller->index($this->request(101), 'jabalia')->getData(true);
+        $this->assertSame([11], array_column($homeroom['timetable'], 'id'));
+        $this->assertSame([21], array_column($homeroom['homeroom_sections'], 'section_id'));
+        $this->assertSame([11, 12], array_column($homeroom['homeroom_sections'][0]['timetable'], 'id'));
+        $this->assertSame(['Teacher A', 'Teacher B'], array_column($homeroom['homeroom_sections'][0]['timetable'], 'teacher_name'));
+        $subjectTeacher = $controller->index($this->request(102), 'jabalia')->getData(true);
+        $this->assertSame([12], array_column($subjectTeacher['timetable'], 'id'));
+        $this->assertSame([], $subjectTeacher['homeroom_sections']);
+        DB::table('sections')->where('id', 21)->update(['homeroom_teacher_id' => null]);
+        $this->assertSame([], $controller->index($this->request(101), 'jabalia')->getData(true)['homeroom_sections']);
+    }
+
+    public function test_scheduling_a_future_semester_keeps_the_legacy_view_until_term_starts(): void
+    {
+        DB::table('academic_terms')->insert(['id' => 12, 'academic_year_id' => 1, 'starts_on' => '2027-01-20', 'ends_on' => '2027-06-15']);
+        DB::table('timetable_entries')->insert(['id'=>12, 'school_id'=>10, 'academic_year_id'=>1, 'academic_term_id'=>12,
+            'section_id'=>21, 'subject_id'=>1, 'teacher_id'=>101, 'weekday'=>1, 'period_number'=>2]);
+        $controller = app(JabaliaTeacherTimetableController::class);
+        $this->assertSame([1], array_column($controller->index($this->request(101), 'jabalia')->getData(true)['timetable'], 'id'));
+        \Carbon\CarbonImmutable::setTestNow(\Carbon\CarbonImmutable::parse('2027-01-20 10:00:00', 'Asia/Hebron'));
+        $this->assertSame([12], array_column($controller->index($this->request(101), 'jabalia')->getData(true)['timetable'], 'id'));
+        \Carbon\CarbonImmutable::setTestNow(\Carbon\CarbonImmutable::parse('2027-06-16 10:00:00', 'Asia/Hebron'));
+        $this->assertSame([], $controller->index($this->request(101), 'jabalia')->getData(true)['timetable']);
     }
 
     public function test_non_teacher_and_inactive_member_are_refused(): void
