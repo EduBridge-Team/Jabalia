@@ -30,6 +30,12 @@ export const SCHOOL_ACTIONS = [
   { action: 'lessons', category: 'curriculum', ar: 'إضافة درس', en: 'Add lesson', fields: [field('unit_id', 'الوحدة', 'Unit', 'select', 'units'), title, position, field('source_pages', 'الصفحات', 'Source pages', 'text', null, true), field('content_text', 'محتوى الدرس', 'Lesson content', 'textarea', null, true)] },
 ]
 
+export function timetableTermField(references, yearId) {
+  if (!references.today) return null // Only Jabalia timetable responses supply this date.
+  const options = (references.academic_terms || []).filter(term => String(term.academic_year_id) === String(yearId))
+  return options.length ? { ...field('academic_term_id', 'الفصل الدراسي', 'Academic term', 'select'), options } : null
+}
+
 export function schoolOperationPayload(definition, values) {
   const payload = {}
   for (const field of definition.fields) {
