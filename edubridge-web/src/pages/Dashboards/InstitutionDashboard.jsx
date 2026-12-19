@@ -7,6 +7,7 @@ import {
   CalendarClock,
   CalendarDays,
   ClipboardCheck,
+  ClipboardPenLine,
   GraduationCap,
   Layers3,
   RefreshCw,
@@ -22,6 +23,7 @@ import '../../styles/jabalia-pages.css'
 // report endpoint; nothing here is estimated or sample data.
 
 const SHORTCUTS = [
+  { Icon: ClipboardPenLine, title: 'مراجعة التحضير والخطط', text: 'قراءة طلبات المعلمين واعتمادها', to: '/institution/teaching-submissions' },
   { Icon: ClipboardCheck, title: 'الحضور والغياب', text: 'تسجيل حضور الطلاب اليومي', to: '/institution/attendance' },
   { Icon: UserCog, title: 'إدارة المعلمين', text: 'الحسابات والتكليفات والوثائق', to: '/institution/teachers' },
   { Icon: GraduationCap, title: 'إدارة الطلاب', text: 'ملفات الطلاب وتوزيعهم على الشعب', to: '/institution/students' },
