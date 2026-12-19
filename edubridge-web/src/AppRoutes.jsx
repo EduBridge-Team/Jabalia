@@ -44,6 +44,8 @@ const InstitutionDashboard = lazy(() => import('./pages/Dashboards/InstitutionDa
 const InstitutionSchoolsPage = lazy(() => import('./pages/Dashboards/InstitutionSchoolsPage'))
 const InstitutionAcademicPage = lazy(() => import('./pages/Dashboards/InstitutionAcademicPage'))
 const TeacherTimetablePage = lazy(() => import('./pages/Dashboards/Teacher/TeacherTimetablePage'))
+const TeacherTeachingSubmissionsPage = lazy(() => import('./pages/Dashboards/Teacher/TeacherTeachingSubmissionsPage'))
+const InstitutionTeachingSubmissionsPage = lazy(() => import('./pages/Dashboards/InstitutionTeachingSubmissionsPage'))
 const InstitutionTeachersPage = lazy(() => import('./pages/Dashboards/InstitutionTeachersPage'))
 const InstitutionStudentsPage = lazy(() => import('./pages/Dashboards/InstitutionStudentsPage'))
 const InstitutionAttendancePage = lazy(() => import('./pages/Dashboards/InstitutionAttendancePage'))
@@ -145,6 +147,7 @@ export default function AppRoutes() {
           <Route path="/parent" element={<RolePage roles={['parent']}><ParentDashboard /></RolePage>} />
           <Route path="/teacher/invitation" element={<TeacherInvitationPage />} />
           <Route path="/teacher" element={<RolePage roles={['teacher']}><TeacherDashboard /></RolePage>} />
+          <Route path="/teacher/teaching-submissions" element={<RolePage roles={['teacher']}><TeacherTeachingSubmissionsPage /></RolePage>} />
           <Route path="/teacher/timetable" element={<JabaliaFeatureGuard feature="teacher-timetable"><RolePage roles={['teacher']}><TeacherTimetablePage /></RolePage></JabaliaFeatureGuard>} />
           <Route path="/specialist" element={<RolePage roles={['specialist']}><SpecialistDashboard /></RolePage>} />
           <Route path="/admin" element={<RolePage roles={['admin']}><AdminPage /></RolePage>} />
@@ -153,6 +156,7 @@ export default function AppRoutes() {
           <Route path="/institution/academic" element={<RolePage roles={['institution']}><InstitutionAcademicPage /></RolePage>} />
           <Route path="/institution/reports" element={<RolePage roles={['institution']}><InstitutionReportsPage /></RolePage>} />
           <Route path="/institution/substitutions" element={<RolePage roles={['institution']}><InstitutionSubstitutionsPage /></RolePage>} />
+          <Route path="/institution/teaching-submissions" element={<RolePage roles={['institution']}><InstitutionTeachingSubmissionsPage /></RolePage>} />
           <Route path="/institution/timetable" element={<RolePage roles={['institution']}><InstitutionTimetablePage /></RolePage>} />
           <Route path="/institution/attendance" element={<RolePage roles={['institution']}><InstitutionAttendancePage /></RolePage>} />
           <Route path="/institution/students" element={<RolePage roles={['institution']}><InstitutionStudentsPage /></RolePage>} />
