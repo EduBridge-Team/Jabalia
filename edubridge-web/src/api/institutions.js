@@ -90,8 +90,8 @@ export function fetchInstitutionAttendance(slug, schoolId) {
   return request(schoolPath(slug, schoolId, '/attendance'))
 }
 
-export function fetchInstitutionTimetable(slug, schoolId) {
-  return request(schoolPath(slug, schoolId, '/timetable'))
+export function fetchInstitutionTimetable(slug, schoolId, { includeHistory = false } = {}) {
+  return request(schoolPath(slug, schoolId, `/timetable${includeHistory ? '?include_history=1' : ''}`))
 }
 
 export function fetchInstitutionCurriculum(slug, schoolId) {
