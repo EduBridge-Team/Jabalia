@@ -382,7 +382,6 @@ export default function InstitutionTeachersPage() {
             <span className="role-eyebrow">إدارة المعلمين</span>
             <h1>معلمو المؤسسة وتوزيع الحصص</h1>
             <p>اعرض المعلمين المعتمدين في المؤسسة واربطهم بالمواد والشعب المسجلة فعليًا.</p>
-            <div className="role-hero-actions"><Link className="btn outline" to="/institution/schools">إدارة المدارس</Link></div>
           </div>
         </section>
         <InstitutionInternalTeachersPanel slug={slug} onCreated={() => { reloadMemberships(); refresh() }} />
