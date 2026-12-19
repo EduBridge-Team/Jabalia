@@ -108,6 +108,11 @@
   font-weight: 700;
 }
 
+/* Override the shared sidebar's desktop no-wrap rule for director group items. */
+body.role-portal-active .pp-role-institution .jabalia-nav-group-items > button > span {
+  white-space: normal !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pp-shell .jabalia-nav-chevron { transition: none; }
 }

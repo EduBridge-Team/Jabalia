@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import {
   fetchInstitutionSchools, fetchInstitutionAcademicOverview, fetchInstitutionParticipants,
   fetchInstitutionTimetable, createInstitutionTimetableEntry, deleteInstitutionTimetableEntry,
@@ -199,13 +199,12 @@ export default function InstitutionTimetablePage() {
   const distinctSubjects = new Set(filtered.map((entry) => String(entry.subject_id))).size
   const hasFilters = Boolean(filterYear || filterSection || filterTeacher || filterSubject || filterDay)
 
-  return <div className="role-page role-institution institution-operations-page" dir="rtl">
+  return <div className="role-page role-institution institution-operations-page institution-timetable-page" dir="rtl">
     <main className="container container-wide role-dashboard institution-dashboard-v2">
       <section className="role-hero"><div className="role-hero-copy">
         <span className="role-eyebrow">الجدول المدرسي</span>
         <h1>تنظيم الحصص الأسبوعية</h1>
         <p>توزيع المواد والمعلمين على الشعب، مع كشف التعارض في اليوم والحصة والغرفة.</p>
-        <div className="role-hero-actions"><Link className="btn outline" to="/institution/schools">إدارة المدارس</Link></div>
       </div></section>
       <section className="institution-panel">
         <h2>اختر المدرسة</h2>
