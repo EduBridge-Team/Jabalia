@@ -1,0 +1,19 @@
+.teaching-submissions { display: grid; gap: 1rem; align-content: start; }
+.teaching-submissions label { display: grid; gap: .35rem; min-inline-size: 0; }
+.teaching-submissions input, .teaching-submissions select, .teaching-submissions textarea {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.teaching-filters, .teaching-form { display: grid; gap: .75rem; margin-block: 1rem; }
+.teaching-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.teaching-form { border: 0; padding: 0; min-inline-size: 0; }
+.teaching-target-summary { margin: 0; overflow-wrap: anywhere; }
+.teaching-form button { justify-self: start; }
+.teaching-record { border: 1px solid var(--border, #cbd5e1); border-radius: .6rem; margin-block: .75rem; }
+.teaching-record summary { cursor: pointer; padding: .75rem; overflow-wrap: anywhere; }
+.teaching-record summary span { display: inline-block; margin-inline-start: .75rem; }
+.teaching-record-body { padding: 0 .75rem .75rem; overflow-wrap: anywhere; }
+.teaching-record-content { white-space: pre-wrap; }
+.teaching-pages { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
