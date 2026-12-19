@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use Carbon\CarbonImmutable;
+use App\Support\JabaliaTimetableScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -11,9 +11,9 @@ use Illuminate\Support\Facades\DB;
  * Read-only weekly timetable for the signed-in Jabalia teacher.
  *
  * A teacher sees only the periods they teach (timetable_entries.teacher_id)
- * and the upcoming substitutions assigned to them. The teacher id always comes
- * from the verified JWT, never from the request, so one teacher can never read
- * another teacher's schedule. Editing remains with the director routes.
+ * and upcoming substitutions assigned to them. An assigned homeroom teacher
+ * also gets their section's timetable. The actor and section assignments are
+ * resolved server-side. Editing remains with the director routes.
  */
 class JabaliaTeacherTimetableController extends Controller
 {
@@ -36,23 +36,51 @@ class JabaliaTeacherTimetableController extends Controller
             return response()->json(['error' => 'غير مصرح لهذا الحساب'], 403);
         }
 
-        $entries = DB::table('timetable_entries as t')
+        $today = JabaliaTimetableScope::today();
+        $schedule = DB::table('timetable_entries as t')
             ->join('schools as sch', 'sch.id', '=', 't.school_id')
             ->join('academic_years as y', 'y.id', '=', 't.academic_year_id')
             ->join('sections as s', 's.id', '=', 't.section_id')
             ->join('grades as g', 'g.id', '=', 's.grade_id')
             ->join('subjects as sub', 'sub.id', '=', 't.subject_id')
-            ->where('t.teacher_id', $actor->id)
             ->where('sch.organization_id', $org->id)
             ->where('sch.is_active', true)
+            ->whereColumn('y.school_id', 'sch.id')
+            ->whereColumn('g.school_id', 'sch.id')
+            ->whereColumn('s.academic_year_id', 'y.id')
+            ->whereColumn('sub.school_id', 'sch.id')
             ->where('y.is_current', true)
-            ->orderBy('t.weekday')->orderBy('t.period_number')
-            ->get([
-                't.id', 't.weekday', 't.period_number', 't.starts_at', 't.ends_at', 't.room',
-                's.name as section_name', 'g.name as grade_name', 'sub.name as subject_name',
-            ]);
+            ->orderBy('t.weekday')->orderBy('t.period_number');
+        JabaliaTimetableScope::effectiveOn($schedule, 't', $today);
 
-        $today = CarbonImmutable::now('Asia/Hebron')->toDateString();
+        $columns = [
+            't.id', 't.weekday', 't.period_number', 't.starts_at', 't.ends_at', 't.room',
+            's.name as section_name', 'g.name as grade_name', 'sub.name as subject_name',
+        ];
+        $entries = (clone $schedule)->where('t.teacher_id', $actor->id)->get($columns);
+        $homeroomSections = DB::table('sections as s')
+            ->join('grades as g', 'g.id', '=', 's.grade_id')
+            ->join('schools as sch', 'sch.id', '=', 'g.school_id')
+            ->join('academic_years as y', 'y.id', '=', 's.academic_year_id')
+            ->where('s.homeroom_teacher_id', $actor->id)
+            ->whereColumn('y.school_id', 'sch.id')
+            ->where('y.is_current', true)
+            ->where('sch.is_active', true)
+            ->where('sch.organization_id', $org->id)
+            ->orderBy('sch.id')->orderBy('s.id')
+            ->get(['s.id as section_id', 's.name as section_name', 'g.name as grade_name', 'sch.name as school_name']);
+        if ($homeroomSections->isNotEmpty()) {
+            $sectionEntries = (clone $schedule)
+                ->leftJoin('users as teacher', 'teacher.id', '=', 't.teacher_id')
+                ->whereIn('s.id', $homeroomSections->pluck('section_id'))
+                ->where('s.homeroom_teacher_id', $actor->id)
+                ->get([...$columns, 's.id as section_id', 'teacher.name as teacher_name'])
+                ->groupBy('section_id');
+            foreach ($homeroomSections as $section) {
+                $section->timetable = $sectionEntries->get($section->section_id, collect());
+            }
+        }
+
         $substitutions = DB::table('class_substitutions as cs')
             ->join('timetable_entries as t', 't.id', '=', 'cs.timetable_entry_id')
             ->join('schools as sch', 'sch.id', '=', 't.school_id')
@@ -72,6 +100,7 @@ class JabaliaTeacherTimetableController extends Controller
 
         return response()->json([
             'timetable' => $entries,
+            'homeroom_sections' => $homeroomSections,
             'substitutions' => $substitutions,
         ]);
     }

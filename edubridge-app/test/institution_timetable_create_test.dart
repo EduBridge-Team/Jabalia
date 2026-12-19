@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:edubridge_app/model/institutions/institution_timetable_draft.dart';
+import 'package:edubridge_app/model/institutions/institution_timetable.dart';
+import 'package:edubridge_app/model/institutions/institution_academic_records.dart';
 import 'package:edubridge_app/screens/institution_timetable/institution_timetable_create_controller.dart';
 import 'package:edubridge_app/services/enrollment/enrollment_api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,26 @@ TimetableEntryDraft timetableDraft({int year = 10, int section = 30, int subject
   TimetableEntryDraft(yearId: year, sectionId: section, subjectId: subject, teacherId: teacher,
     weekday: day, period: period, startsAt: start, endsAt: end, room: room);
 void main() {
+  test('Jabalia requires a term and distinguishes identical slots in different semesters', () {
+    final f = InstitutionTimetableFixture();
+    f.academic.data['academic_terms'] = [...f.academic.data['academic_terms'] as List,
+      {'id': 41, 'academic_year_id': 10, 'name': 'الفصل الثاني', 'position': 2,
+        'starts_on': '2027-02-01', 'ends_on': '2027-06-30'}];
+    final catalog = InstitutionAcademicRecords.fromJson('jabalia', 4, 5, f.academic.data);
+    final first = {...f.rows.single, 'academic_term_id': 40};
+    final history = InstitutionTimetable.fromJson(catalog, {'timetable': [first, {...first, 'id': 82, 'academic_term_id': 41}]});
+    final draft = TimetableEntryDraft(yearId: 10, termId: 41, sectionId: 30, subjectId: 50,
+      weekday: 2, period: 1);
+    final data = TimetableCreationData(history, {});
+    expect(data.accepts(draft), isTrue);
+    expect(data.accepts(timetableDraft(teacher: null)), isFalse);
+    expect(draft.toJson()['academic_term_id'], 41);
+    expect(draft.conflicts(InstitutionTimetable(catalog, [history.entries.firstWhere((row) => row.termId == 40)])), isFalse);
+    expect(draft.conflicts(history), isTrue);
+    final second = history.entries.firstWhere((row) => row.termId == 41);
+    expect(history.acceptsDate(second, DateTime(2027, 1, 26)), isFalse);
+    expect(history.acceptsDate(second, DateTime(2027, 2, 2)), isTrue);
+  });
   test('POST database receipt without teacher join is verified by the timetable GET', () async {
     final f = InstitutionTimetableFixture();
     final id = await f.repository.createEntry(timetableDraft());

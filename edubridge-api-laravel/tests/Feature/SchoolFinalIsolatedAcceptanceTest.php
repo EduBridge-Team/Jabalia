@@ -72,7 +72,7 @@ class SchoolFinalIsolatedAcceptanceTest extends TestCase
             $t->unsignedBigInteger('teacher_id'); $t->string('status')->default('active'); $t->date('starts_on')->nullable(); $t->date('ends_on')->nullable(); $t->timestamps();
         });
         Schema::create('timetable_entries', function (Blueprint $t) {
-            $t->id(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('academic_year_id');
+            $t->id(); $t->unsignedBigInteger('academic_term_id')->nullable(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('academic_year_id');
             $t->unsignedBigInteger('section_id'); $t->unsignedBigInteger('subject_id');
             $t->unsignedBigInteger('teacher_id')->nullable(); $t->integer('weekday');
             $t->integer('period_number'); $t->string('starts_at')->nullable();

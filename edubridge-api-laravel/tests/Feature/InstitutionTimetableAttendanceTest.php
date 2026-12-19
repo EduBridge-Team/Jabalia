@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\InstitutionAttendanceController;
 use App\Http\Controllers\InstitutionTimetableController;
+use App\Http\Controllers\InstitutionSubstitutionController;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,7 @@ class InstitutionTimetableAttendanceTest extends TestCase
             $t->string('username'); $t->boolean('is_active')->default(true); $t->timestamps();
         });
         Schema::create('schools', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('organization_id')->nullable(); $t->string('name'); });
-        Schema::create('academic_years', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('school_id'); $t->string('name'); });
+        Schema::create('academic_years', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('school_id'); $t->string('name'); $t->boolean('is_current')->default(true); });
         Schema::create('grades', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('school_id'); $t->string('name'); });
         Schema::create('sections', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('grade_id'); $t->unsignedBigInteger('academic_year_id'); $t->string('name'); });
         Schema::create('subjects', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('school_id'); $t->string('name'); });
@@ -46,7 +47,10 @@ class InstitutionTimetableAttendanceTest extends TestCase
             $t->string('reason'); $t->timestamps();
         });
         Schema::create('teacher_assignments', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('section_id'); $t->unsignedBigInteger('subject_id'); $t->unsignedBigInteger('teacher_id'); $t->string('status')->default('active'); $t->date('starts_on')->nullable(); $t->date('ends_on')->nullable(); });
-        Schema::create('timetable_entries', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('academic_year_id'); $t->unsignedBigInteger('section_id'); $t->unsignedBigInteger('subject_id'); $t->unsignedBigInteger('teacher_id')->nullable(); $t->unsignedTinyInteger('weekday'); $t->unsignedTinyInteger('period_number'); $t->time('starts_at')->nullable(); $t->time('ends_at')->nullable(); $t->string('room')->nullable(); $t->timestamps(); });
+        Schema::create('academic_terms', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('academic_year_id'); $t->date('starts_on'); $t->date('ends_on');
+        });
+        Schema::create('timetable_entries', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('academic_term_id')->nullable(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('academic_year_id'); $t->unsignedBigInteger('section_id'); $t->unsignedBigInteger('subject_id'); $t->unsignedBigInteger('teacher_id')->nullable(); $t->unsignedTinyInteger('weekday'); $t->unsignedTinyInteger('period_number'); $t->time('starts_at')->nullable(); $t->time('ends_at')->nullable(); $t->string('room')->nullable(); $t->timestamps(); });
         Schema::create('teacher_absences', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('teacher_id');
             $t->date('absence_date'); $t->text('reason')->nullable(); $t->string('status');
@@ -79,7 +83,7 @@ class InstitutionTimetableAttendanceTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['class_substitutions','teacher_absences','jabalia_school_timetable_settings','jabalia_attendance_change_events','jabalia_school_closure_days','teacher_assignments','timetable_entries','attendance_records','attendance_sessions','notifications','child_parent','student_enrollments','children','subjects','sections','grades','academic_years','schools','institution_internal_identities','organization_user','users','organizations'] as $table) {
+        foreach (['class_substitutions','teacher_absences','jabalia_school_timetable_settings','jabalia_attendance_change_events','jabalia_school_closure_days','teacher_assignments','timetable_entries','academic_terms','attendance_records','attendance_sessions','notifications','child_parent','student_enrollments','children','subjects','sections','grades','academic_years','schools','institution_internal_identities','organization_user','users','organizations'] as $table) {
             Schema::dropIfExists($table);
         }
         parent::tearDown();
@@ -557,6 +561,65 @@ class InstitutionTimetableAttendanceTest extends TestCase
             'subject_id' => $subject, 'teacher_id' => 10,
             'weekday' => 1, 'period_number' => $period,
         ], $extra)), 'jabalia', $school);
+    }
+
+    public function test_semester_slots_are_independent_and_do_not_overwrite_legacy_or_earlier_rows(): void
+    {
+        $legacy = $this->saveJabaliaTimetable(1, 1, 1, 1, 1);
+        $this->assertSame(201, $legacy->status());
+        $this->addTimetableTerms();
+        $first = $this->saveJabaliaTimetable(1, 1, 1, 1, 1, ['academic_term_id' => 11]);
+        $second = $this->saveJabaliaTimetable(1, 1, 1, 1, 1, ['academic_term_id' => 12]);
+        $this->assertSame(201, $first->status());
+        $this->assertSame(201, $second->status());
+        $this->assertSame(409, $this->saveJabaliaTimetable(1, 1, 2, 1, 1, ['academic_term_id' => 12])->status());
+        $this->assertSame(422, $this->saveJabaliaTimetable(1, 1, 1, 1, 2)->status());
+        $this->assertSame(422, $this->saveJabaliaTimetable(1, 1, 1, 1, 2, ['academic_term_id' => 999])->status());
+
+        $controller = app(InstitutionTimetableController::class);
+        $request = $this->tenantRequest([]);
+        $request->query->set('include_history', '1');
+        $history = $controller->index($request, 'jabalia', 1)->getData(true)['timetable'];
+        $this->assertEqualsCanonicalizing([null, 11, 12], array_column($history, 'academic_term_id'));
+        $id = $second->getData(true)['timetable_entry']['id'];
+        $this->assertSame(200, $controller->destroy($this->tenantRequest([]), 'jabalia', 1, $id)->status());
+        $this->assertSame([null, 11], DB::table('timetable_entries')->orderBy('id')->pluck('academic_term_id')->all());
+    }
+
+    public function test_shared_teacher_conflict_uses_dates_across_school_specific_semester_ids(): void
+    {
+        $this->addSecondJabaliaSchoolWithTeacher();
+        $this->addTimetableTerms();
+        DB::table('academic_terms')->insert([
+            ['id' => 21, 'academic_year_id' => 2, 'starts_on' => '2026-10-01', 'ends_on' => '2027-01-19'],
+            ['id' => 22, 'academic_year_id' => 2, 'starts_on' => '2027-01-20', 'ends_on' => '2027-06-20'],
+        ]);
+        $this->assertSame(201, $this->saveJabaliaTimetable(1, 1, 1, 1, 1, ['academic_term_id' => 11])->status());
+        $this->assertSame(422, $this->saveJabaliaTimetable(1, 1, 1, 1, 2, ['academic_term_id' => 21])->status());
+        $this->assertSame(409, $this->saveJabaliaTimetable(2, 2, 3, 2, 1, ['academic_term_id' => 21])->status());
+        $this->assertSame(201, $this->saveJabaliaTimetable(2, 2, 3, 2, 1, ['academic_term_id' => 22])->status());
+    }
+
+    public function test_substitution_lookup_uses_the_semester_for_the_requested_class_date(): void
+    {
+        $this->addTimetableTerms();
+        $first = $this->saveJabaliaTimetable(1, 1, 1, 1, 1, ['academic_term_id' => 11])->getData(true)['timetable_entry']['id'];
+        $second = $this->saveJabaliaTimetable(1, 1, 1, 1, 1, ['academic_term_id' => 12])->getData(true)['timetable_entry']['id'];
+        $controller = app(InstitutionSubstitutionController::class);
+        $absence = $controller->reportAbsence($this->tenantRequest(['teacher_id'=>10, 'absence_date'=>'2027-02-01']), 'jabalia', 1);
+        $this->assertSame([$second], array_column($absence->getData(true)['affected_classes'], 'id'));
+        $request = $this->tenantRequest([]);
+        $request->query->set('date', '2027-02-01');
+        $this->assertSame(404, $controller->availableTeachers($request, 'jabalia', 1, $first)->status());
+        $this->assertSame(200, $controller->availableTeachers($request, 'jabalia', 1, $second)->status());
+    }
+
+    private function addTimetableTerms(): void
+    {
+        DB::table('academic_terms')->insert([
+            ['id' => 11, 'academic_year_id' => 1, 'starts_on' => '2026-09-01', 'ends_on' => '2027-01-19'],
+            ['id' => 12, 'academic_year_id' => 1, 'starts_on' => '2027-01-20', 'ends_on' => '2027-06-15'],
+        ]);
     }
 
     public function test_teacher_overlap_across_schools_is_rejected_even_if_period_numbers_differ(): void

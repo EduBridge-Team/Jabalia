@@ -10,6 +10,52 @@ use Tests\TestCase;
 
 class JabaliaPostgresOrganizationLockTest extends TestCase
 {
+    public function test_semester_migration_preserves_legacy_slots_and_substitution_links(): void
+    {
+        if (DB::getDriverName() !== 'pgsql') {
+            $this->markTestSkipped('Requires PostgreSQL.');
+        }
+
+        Artisan::call('migrate:fresh', ['--force' => true]);
+        $path = 'database/migrations/2026_12_19_200000_scope_timetable_entries_to_academic_terms.php';
+        $this->assertSame(0, Artisan::call('migrate:rollback', ['--path' => $path, '--step' => 1, '--force' => true]));
+
+        $school = DB::table('schools')->insertGetId(['name' => 'Semester fixture', 'slug' => 'semester-fixture']);
+        $year = DB::table('academic_years')->insertGetId([
+            'school_id' => $school, 'name' => '2026/27', 'starts_on' => '2026-09-01', 'ends_on' => '2027-06-30',
+        ]);
+        $grade = DB::table('grades')->insertGetId(['school_id' => $school, 'name' => 'Test grade']);
+        $section = DB::table('sections')->insertGetId(['grade_id' => $grade, 'academic_year_id' => $year, 'name' => 'A']);
+        $subject = DB::table('subjects')->insertGetId(['school_id' => $school, 'name' => 'Test subject']);
+        $slot = ['school_id' => $school, 'academic_year_id' => $year, 'section_id' => $section,
+            'subject_id' => $subject, 'weekday' => 1, 'period_number' => 1];
+        $legacy = DB::table('timetable_entries')->insertGetId($slot);
+        DB::table('class_substitutions')->insert(['timetable_entry_id' => $legacy, 'class_date' => '2026-10-05']);
+
+        $this->assertSame(0, Artisan::call('migrate', ['--path' => $path, '--force' => true]));
+        $this->assertNull(DB::table('timetable_entries')->find($legacy)->academic_term_id);
+        $this->assertSame($legacy, DB::table('class_substitutions')->value('timetable_entry_id'));
+        $terms = [];
+        foreach ([['2026-09-01', '2027-01-19'], ['2027-01-20', '2027-06-15']] as $i => [$starts, $ends]) {
+            $terms[] = DB::table('academic_terms')->insertGetId([
+                'academic_year_id' => $year, 'name' => 'Term '.($i + 1), 'position' => $i + 1,
+                'starts_on' => $starts, 'ends_on' => $ends,
+            ]);
+        }
+        foreach ($terms as $term) {
+            DB::table('timetable_entries')->insert([...$slot, 'academic_term_id' => $term]);
+        }
+        foreach ([null, ...$terms] as $term) {
+            try {
+                DB::table('timetable_entries')->insert([...$slot, 'academic_term_id' => $term]);
+                $this->fail('A repeated slot in the same scope was accepted.');
+            } catch (\Illuminate\Database\UniqueConstraintViolationException $exception) {
+                $this->assertSame('23505', $exception->getCode());
+            }
+        }
+        $this->assertSame(3, DB::table('timetable_entries')->count());
+    }
+
     public function test_two_postgres_connections_serialize_jabalia_organization_writes(): void
     {
         if (DB::getDriverName() !== 'pgsql') {

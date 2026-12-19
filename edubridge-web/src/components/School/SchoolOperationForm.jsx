@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { request } from '../../api/core'
-import { schoolOperationPayload, SCHOOL_ACTIONS } from './schoolOperations'
+import { schoolOperationPayload, SCHOOL_ACTIONS, timetableTermField } from './schoolOperations'
 import { useSchoolLanguage } from './useSchoolLanguage'
 
 export default function SchoolOperationForm({ category, references, onSaved }) {
@@ -14,6 +14,8 @@ export default function SchoolOperationForm({ category, references, onSaved }) {
   const pending = useRef(false)
   const definition = definitions.find(item => item.action === action)
   if (!definition) return null
+  const termField = action === 'timetable-create' ? timetableTermField(references, values.academic_year_id) : null
+  const fields = termField ? [definition.fields[0], termField, ...definition.fields.slice(1)] : definition.fields
 
   async function submit(event) {
     event.preventDefault()
@@ -21,7 +23,7 @@ export default function SchoolOperationForm({ category, references, onSaved }) {
     if (definition.destructive && !window.confirm(t('تأكيد هذا الإجراء؟ سيبقى السجل السابق محفوظًا حيث ينطبق.', 'Confirm this action? Previous records are preserved where applicable.'))) return
     pending.current = true; setBusy(true); setError(''); setSaved(false)
     try {
-      const payload = { ...schoolOperationPayload(definition, values), expected_school_id: references.school.id }
+      const payload = { ...schoolOperationPayload({ ...definition, fields }, values), expected_school_id: references.school.id }
       await request('/school/operations/' + definition.action, { method: definition.method || 'POST', body: JSON.stringify(payload) })
       setValues({}); setSaved(true); onSaved()
     } catch (err) { setError(err.message) }
@@ -31,9 +33,12 @@ export default function SchoolOperationForm({ category, references, onSaved }) {
   const labelFor = row => row.label || [row.child_name || row.teacher_name || row.name || row.title || row.attendance_date || row.subject_name, row.section_name, row.academic_year_name].filter(Boolean).join(' — ') || String(row.id)
   return <form className="institution-school-form" onSubmit={submit}>
     <label>{t('الإجراء', 'Action')}<select value={action} disabled={busy} onChange={event => { setAction(event.target.value); setValues({}); setError(''); setSaved(false) }}>{definitions.map(item => <option key={item.action} value={item.action}>{t(item.ar, item.en)}</option>)}</select></label>
-    {definition.fields.map(field => {
-      const options = references[field.reference] || []
-      const common = { disabled: busy, required: !field.optional && field.type !== 'checkbox', onChange: event => setValues(old => ({ ...old, [field.key]: field.type === 'checkbox' ? event.target.checked : event.target.value })) }
+    {fields.map(field => {
+      const options = field.options || references[field.reference] || []
+      const common = { disabled: busy, required: !field.optional && field.type !== 'checkbox', onChange: event => {
+        const value = field.type === 'checkbox' ? event.target.checked : event.target.value
+        setValues(old => ({ ...old, ...(field.key === 'academic_year_id' ? { academic_term_id: '' } : {}), [field.key]: value }))
+      } }
       return <label key={field.key}>{t(field.ar, field.en)}
         {field.type === 'select' ? <select {...common} value={values[field.key] || ''}>
           <option value="">{t('اختر…', 'Choose…')}</option>{options.map(row => <option key={row.id} value={row.id}>{labelFor(row)}</option>)}

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\JabaliaTimetableScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -51,8 +52,10 @@ class StudentSelfController extends Controller
             ->join('subjects as subject', 'subject.id', '=', 'entry.subject_id')
             ->leftJoin('users as teacher', 'teacher.id', '=', 'entry.teacher_id')
             ->where('entry.school_id', $student['school_id'])
-            ->where('entry.section_id', $student['section_id'])
-            ->select('entry.weekday', 'entry.period_number', 'entry.starts_at', 'entry.ends_at',
+            ->where('entry.section_id', $student['section_id']);
+        JabaliaTimetableScope::effectiveOn($entries, 'entry', JabaliaTimetableScope::today());
+
+        $entries = $entries->select('entry.weekday', 'entry.period_number', 'entry.starts_at', 'entry.ends_at',
                 'subject.name as subject_name', 'teacher.name as teacher_name')
             ->orderBy('entry.weekday')->orderBy('entry.period_number')->get();
 

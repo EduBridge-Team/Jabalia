@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\JabaliaTimetableScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 
 class InstitutionTimetableController extends Controller
 {
@@ -24,11 +24,25 @@ class InstitutionTimetableController extends Controller
             ->select('t.*', 's.name as section_name', 'g.name as grade_name', 'sub.name as subject_name', 'u.name as teacher_name')
             ->orderBy('t.weekday')->orderBy('t.period_number');
 
+        $today = $organizationSlug === 'jabalia' ? JabaliaTimetableScope::today() : null;
+        if ($today !== null) {
+            // The director timetable page requests history explicitly. Older
+            // schedule consumers should keep receiving one effective schedule.
+            if (!$request->boolean('include_history')) {
+                $query->join('academic_years as y', 'y.id', '=', 't.academic_year_id')
+                    ->whereColumn('y.school_id', 't.school_id')->where('y.is_current', true);
+                JabaliaTimetableScope::effectiveOn($query, 't', $today);
+            }
+        }
+
         if ($request->filled('weekday')) {
             $query->where('t.weekday', (int) $request->query('weekday'));
         }
 
-        return response()->json(['timetable' => $query->get()]);
+        return response()->json([
+            'timetable' => $query->get(),
+            ...($today !== null ? ['today' => $today] : []),
+        ]);
     }
 
     public function store(Request $request, string $organizationSlug, int $school): JsonResponse
@@ -39,6 +53,7 @@ class InstitutionTimetableController extends Controller
 
         $data = $request->validate([
             'academic_year_id' => ['required', 'integer'],
+            'academic_term_id' => ['nullable', 'integer', 'min:1'],
             'section_id' => ['required', 'integer'],
             'subject_id' => ['required', 'integer'],
             'teacher_id' => ['nullable', 'integer', 'exists:users,id'],
@@ -71,8 +86,12 @@ class InstitutionTimetableController extends Controller
         }
 
         $org = $request->attributes->get('organization');
+        $termId = $data['academic_term_id'] ?? null;
+        if ($termId !== null && ($org->slug ?? null) !== 'jabalia') {
+            return response()->json(['error' => 'الجدول الفصلي غير متاح لهذه المؤسسة'], 422);
+        }
 
-        return DB::transaction(function () use ($org, $school, $data) {
+        return DB::transaction(function () use ($org, $school, $data, $termId) {
             // Serialize school timetable writes, including independent schools.
             // Organization-level locking also protects shared-teacher slots
             // across multiple schools in the same organization.
@@ -80,6 +99,23 @@ class InstitutionTimetableController extends Controller
                 DB::table('organizations')->where('id', $org->id)->lockForUpdate()->first();
             }
             DB::table('schools')->where('id', $school)->lockForUpdate()->first();
+            $term = null;
+            if (($org->slug ?? null) === 'jabalia') {
+                $yearTerms = DB::table('academic_terms')->where('academic_year_id', $data['academic_year_id']);
+                if ($termId !== null) {
+                    $term = (clone $yearTerms)->where('id', $termId)->first();
+                    if (!$term) {
+                        return response()->json(['error' => 'الفصل الدراسي لا يتبع السنة الدراسية المحددة'], 422);
+                    }
+                    if ((clone $yearTerms)->where('id', '!=', $termId)
+                        ->where('starts_on', '<=', $term->ends_on)->where('ends_on', '>=', $term->starts_on)->exists()) {
+                        return response()->json(['error' => 'تواريخ هذا الفصل تتداخل مع فصل دراسي آخر'], 422);
+                    }
+                } elseif ($yearTerms->exists()) {
+                    return response()->json(['error' => 'اختر الفصل الدراسي قبل إضافة حصة'], 422);
+                }
+            }
+
             // Timetable settings updates lock the school row. Read settings only
             // after taking that lock, so a concurrent update cannot invalidate
             // the slot between validation and timetable insertion.
@@ -122,6 +158,7 @@ class InstitutionTimetableController extends Controller
                 if ($quota !== null && DB::table('timetable_entries')
                     ->where('section_id', $data['section_id'])
                     ->where('academic_year_id', $data['academic_year_id'])
+                    ->where('academic_term_id', $termId)
                     ->where('subject_id', $data['subject_id'])->count() >= (int) $quota) {
                     return response()->json(['error' => 'بلغت المادة عدد الحصص الأسبوعية المحدد لهذه الشعبة'], 409);
                 }
@@ -164,6 +201,7 @@ class InstitutionTimetableController extends Controller
             $conflict = DB::table('timetable_entries')
                 ->where('school_id', $school)
                 ->where('academic_year_id', $data['academic_year_id'])
+                ->where('academic_term_id', $termId)
                 ->where('weekday', $data['weekday'])
                 ->where(fn ($query) => $overlappingSlot($query))
                 ->where(function ($query) use ($data) {
@@ -187,6 +225,15 @@ class InstitutionTimetableController extends Controller
                     ->where('other.weekday', $data['weekday'])
                     ->where(fn ($query) => $overlappingSlot($query, 'other'))
                     ->where('other.teacher_id', $data['teacher_id'])
+                    // IDs are local to each school. Different schools can
+                    // still have concurrent terms. A legacy row has no
+                    // confirmed semester, so retain its conflict guard.
+                    ->when($term !== null, fn ($query) => $query
+                        ->leftJoin('academic_terms as other_term', 'other_term.id', '=', 'other.academic_term_id')
+                        ->where(fn ($dates) => $dates->whereNull('other.academic_term_id')
+                            ->orWhere(fn ($overlap) => $overlap
+                                ->where('other_term.starts_on', '<=', $term->ends_on)
+                                ->where('other_term.ends_on', '>=', $term->starts_on))))
                     ->select('other.id')
                     ->first();
             }
@@ -201,6 +248,7 @@ class InstitutionTimetableController extends Controller
             $id = DB::table('timetable_entries')->insertGetId([
                 'school_id' => $school,
                 'academic_year_id' => $data['academic_year_id'],
+                'academic_term_id' => $termId,
                 'section_id' => $data['section_id'],
                 'subject_id' => $data['subject_id'],
                 'teacher_id' => $data['teacher_id'] ?? null,

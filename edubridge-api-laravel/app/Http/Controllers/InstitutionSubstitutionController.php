@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\JabaliaTimetableScope;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,11 +41,10 @@ class InstitutionSubstitutionController extends Controller
 
         $weekday = (int) date($organizationSlug === 'jabalia' ? 'N' : 'w', strtotime($data['absence_date']))
             + ($organizationSlug === 'jabalia' ? 0 : 1);
-        $affected = DB::table('timetable_entries as t')
+        $affected = $this->entriesForDate($organizationSlug, $school, $data['absence_date'])
             ->join('sections as s', 's.id', '=', 't.section_id')
             ->join('grades as g', 'g.id', '=', 's.grade_id')
             ->join('subjects as sub', 'sub.id', '=', 't.subject_id')
-            ->where('t.school_id', $school)
             ->where('t.teacher_id', $data['teacher_id'])
             ->where('t.weekday', $weekday)
             ->select('t.*', 's.name as section_name', 'g.name as grade_name', 'sub.name as subject_name')
@@ -63,14 +65,13 @@ class InstitutionSubstitutionController extends Controller
             return response()->json(['error' => 'التاريخ مطلوب'], 422);
         }
 
-        $slot = DB::table('timetable_entries')->where('id', $entry)->where('school_id', $school)->first();
+        $slot = $this->entriesForDate($organizationSlug, $school, $date)->where('t.id', $entry)->first();
         if (!$slot) {
             return response()->json(['error' => 'الحصة غير موجودة'], 404);
         }
 
         $organization = $request->attributes->get('organization');
-        $busyIds = DB::table('timetable_entries')
-            ->where('school_id', $school)
+        $busyIds = $this->entriesForDate($organizationSlug, $school, $date)
             ->where('weekday', $slot->weekday)
             ->where('period_number', $slot->period_number)
             ->whereNotNull('teacher_id')
@@ -120,16 +121,16 @@ class InstitutionSubstitutionController extends Controller
             return response()->json(['error' => 'المدرسة غير موجودة'], 404);
         }
 
-        $slot = DB::table('timetable_entries')->where('id', $entry)->where('school_id', $school)->first();
-        if (!$slot) {
-            return response()->json(['error' => 'الحصة غير موجودة'], 404);
-        }
-
         $data = $request->validate([
             'class_date' => ['required', 'date'],
             'substitute_teacher_id' => ['required', 'integer', 'exists:users,id'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
+
+        $slot = $this->entriesForDate($organizationSlug, $school, $data['class_date'])->where('t.id', $entry)->first();
+        if (!$slot) {
+            return response()->json(['error' => 'الحصة غير موجودة في جدول هذا التاريخ'], 404);
+        }
 
         if (!$this->teacherWithinOrganization($request, (int) $data['substitute_teacher_id'])) {
             return response()->json(['error' => 'المعلم البديل لا يتبع هذه المؤسسة'], 422);
@@ -141,8 +142,7 @@ class InstitutionSubstitutionController extends Controller
             return response()->json(['error' => 'تاريخ البديل لا يطابق يوم الحصة في الجدول'], 422);
         }
 
-        $busy = DB::table('timetable_entries')
-            ->where('school_id', $school)
+        $busy = $this->entriesForDate($organizationSlug, $school, $data['class_date'])
             ->where('teacher_id', $data['substitute_teacher_id'])
             ->where('weekday', $slot->weekday)
             ->where('period_number', $slot->period_number)
@@ -187,6 +187,15 @@ class InstitutionSubstitutionController extends Controller
         return response()->json([
             'substitution' => DB::table('class_substitutions')->where('timetable_entry_id', $entry)->where('class_date', $data['class_date'])->first(),
         ], 201);
+    }
+
+    private function entriesForDate(string $slug, int $school, string $date): Builder
+    {
+        $query = DB::table('timetable_entries as t')->where('t.school_id', $school);
+        if ($slug === 'jabalia') {
+            JabaliaTimetableScope::effectiveOn($query, 't', CarbonImmutable::parse($date, 'Asia/Hebron')->toDateString());
+        }
+        return $query;
     }
 
     private function schoolWithinTenant(Request $request, int $school): ?object

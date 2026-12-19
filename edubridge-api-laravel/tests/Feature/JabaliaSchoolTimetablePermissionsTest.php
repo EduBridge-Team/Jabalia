@@ -30,7 +30,7 @@ class JabaliaSchoolTimetablePermissionsTest extends TestCase
             $t->id(); $t->unsignedBigInteger('school_id')->unique(); $t->json('weekdays'); $t->json('periods'); $t->timestamps();
         });
         Schema::create('timetable_entries', function (Blueprint $t) {
-            $t->id(); $t->unsignedBigInteger('school_id');
+            $t->id(); $t->unsignedBigInteger('academic_term_id')->nullable(); $t->unsignedBigInteger('school_id');
             $t->integer('weekday'); $t->integer('period_number'); $t->time('starts_at')->nullable(); $t->time('ends_at')->nullable();
         });
         Schema::create('jabalia_section_subject_quotas', function (Blueprint $t) {

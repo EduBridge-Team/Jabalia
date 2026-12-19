@@ -31,8 +31,11 @@ class StudentSelfTest extends TestCase
         });
         Schema::create('subjects', function (Blueprint $t) { $t->id(); $t->string('name'); });
         Schema::create('users', function (Blueprint $t) { $t->id(); $t->string('name'); });
+        Schema::create('academic_terms', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('academic_year_id'); $t->date('starts_on'); $t->date('ends_on');
+        });
         Schema::create('timetable_entries', function (Blueprint $t) {
-            $t->id(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('section_id');
+            $t->id(); $t->unsignedBigInteger('academic_term_id')->nullable(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('academic_year_id')->default(1); $t->unsignedBigInteger('section_id');
             $t->unsignedBigInteger('subject_id'); $t->unsignedBigInteger('teacher_id')->nullable();
             $t->integer('weekday'); $t->integer('period_number');
             $t->time('starts_at')->nullable(); $t->time('ends_at')->nullable();
@@ -61,7 +64,7 @@ class StudentSelfTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['homework_submissions','homeworks','timetable_entries','subjects','users','student_enrollments','sections','grades','children','student_account_links',
+        foreach (['homework_submissions','homeworks','timetable_entries','academic_terms','subjects','users','student_enrollments','sections','grades','children','student_account_links',
             'school_internal_identities','schools'] as $table) Schema::dropIfExists($table);
         parent::tearDown();
     }

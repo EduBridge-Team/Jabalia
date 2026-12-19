@@ -96,7 +96,7 @@ test('Jabalia quota coverage is read-only and integrated with actual school sett
     '../src/pages/Dashboards/InstitutionTimetablePage.jsx', import.meta.url
   ), 'utf8')
   assert.match(page, /<JabaliaTimetableCoveragePanel/)
-  assert.match(page, /quotas=\{subjectQuotas\} entries=\{entries\}/)
+  assert.match(page, /quotas=\{subjectQuotas\} entries=\{scopedEntries\}/)
   assert.match(component, /الفترات غير المحددة ليست حصصًا ينبغي ملؤها تلقائيًا/)
   assert.match(component, /لم يتم تحديد نصاب أسبوعي/)
   assert.match(component, /تغطية الجدول الأسبوعي/)

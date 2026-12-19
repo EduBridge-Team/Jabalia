@@ -17,15 +17,16 @@ String? _time(dynamic value) {
 }
 class InstitutionTimetableEntry {
   const InstitutionTimetableEntry(this.id, this.schoolId, this.yearId, this.sectionId, this.subjectId,
-    this.teacherId, this.teacherName, this.weekday, this.period, this.startsAt, this.endsAt, this.room);
+    this.teacherId, this.teacherName, this.weekday, this.period, this.startsAt, this.endsAt, this.room, {this.termId});
   final int id, schoolId, yearId, sectionId, subjectId, weekday, period;
-  final int? teacherId;
+  final int? teacherId, termId;
   final String? teacherName, startsAt, endsAt, room;
-  Object get identity => (id, schoolId, yearId, sectionId, subjectId, teacherId, weekday, period, startsAt, endsAt, room);
+  Object get identity => (id, schoolId, yearId, termId, sectionId, subjectId, teacherId, weekday, period, startsAt, endsAt, room);
   factory InstitutionTimetableEntry.fromJson(InstitutionAcademicRecords academic, Map<String, dynamic> row) {
     final sectionId = enrollmentId(row['section_id']);
     final sections = academic.sections.where((s) => s.id == sectionId);
     final yearId = enrollmentId(row['academic_year_id']);
+    final termId = row['academic_term_id'] == null ? null : enrollmentId(row['academic_term_id']);
     final subjectId = enrollmentId(row['subject_id']);
     final day = row['weekday'], period = row['period_number'];
     final teacher = row['teacher_id'] == null ? null : enrollmentId(row['teacher_id']);
@@ -34,6 +35,7 @@ class InstitutionTimetableEntry {
     final room = row['room'];
     if (enrollmentId(row['school_id']) != academic.school.id || sections.length != 1 ||
         sections.single.yearId != yearId || !academic.years.any((y) => y.id == yearId) ||
+        (termId != null && !academic.curriculum.terms.any((t) => t.id == termId && t.yearId == yearId)) ||
         !academic.curriculum.subjects.any((s) => s.id == subjectId) ||
         day is! int || day < 1 || day > 7 || period is! int || period < 1 || period > 20 ||
         (teacher != null && name == null) || (teacher == null && name != null) ||
@@ -42,7 +44,7 @@ class InstitutionTimetableEntry {
       throw const FormatException('Invalid timetable scope or slot');
     }
     return InstitutionTimetableEntry(enrollmentId(row['id']), academic.school.id, yearId, sectionId, subjectId,
-      teacher, name, day, period, start, end, room as String?);
+      teacher, name, day, period, start, end, room as String?, termId: termId);
   }
 }
 class InstitutionTimetable {
@@ -52,7 +54,7 @@ class InstitutionTimetable {
   factory InstitutionTimetable.fromJson(InstitutionAcademicRecords academic, Map<String, dynamic> data) {
     final entries = enrollmentList(data['timetable']).map((r) => InstitutionTimetableEntry.fromJson(academic, enrollmentMap(r))).toList();
     if (entries.map((e) => e.id).toSet().length != entries.length ||
-        entries.map((e) => (e.sectionId, e.weekday, e.period)).toSet().length != entries.length) {
+        entries.map((e) => (e.sectionId, e.termId, e.weekday, e.period)).toSet().length != entries.length) {
       throw const FormatException('Duplicate timetable entry');
     }
     entries.sort((a, b) {
@@ -69,16 +71,25 @@ class InstitutionTimetable {
     return '${year.name} — ${grade.name} — ${section.name}';
   }
   bool acceptsDate(InstitutionTimetableEntry entry, DateTime date) {
-    final year = academic.years.firstWhere((y) => y.id == entry.yearId);
+    final (start, end) = _dates(entry);
     final day = timetableDate(date);
-    return institutionWeekday(day, iso: academic.organizationSlug == 'jabalia') == entry.weekday && !day.isBefore(year.start) && !day.isAfter(year.end);
+    return institutionWeekday(day, iso: academic.organizationSlug == 'jabalia') == entry.weekday && !day.isBefore(start) && !day.isAfter(end);
   }
   DateTime? nextDate(InstitutionTimetableEntry entry, DateTime from) {
-    final year = academic.years.firstWhere((y) => y.id == entry.yearId);
+    final (start, end) = _dates(entry);
     var day = timetableDate(from);
-    if (day.isBefore(year.start) || day.isAfter(year.end)) day = year.start;
+    if (entry.termId != null && day.isAfter(end)) return null;
+    if (day.isBefore(start) || day.isAfter(end)) day = start;
     day = day.add(Duration(days: (entry.weekday - institutionWeekday(day, iso: academic.organizationSlug == 'jabalia') + 7) % 7));
-    return day.isAfter(year.end) ? null : day;
+    return day.isAfter(end) ? null : day;
+  }
+  (DateTime, DateTime) _dates(InstitutionTimetableEntry entry) {
+    if (entry.termId != null) {
+      final term = academic.curriculum.terms.firstWhere((t) => t.id == entry.termId);
+      return (term.start, term.end);
+    }
+    final year = academic.years.firstWhere((y) => y.id == entry.yearId);
+    return (year.start, year.end);
   }
 }
 class InstitutionSubstituteChoices {
