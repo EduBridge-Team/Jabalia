@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\InstitutionInternalTeacherController;
+use App\Support\AuthCredentials;
 use App\Support\InstitutionInternalSession;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -111,6 +112,55 @@ class InstitutionInternalTeacherTest extends TestCase
         $accounts = $result->getData(true)['accounts'];
         $this->assertNotSame($accounts[0]['temporary_password'], $accounts[1]['temporary_password']);
         $this->assertSame(2, DB::table('organization_user')->where('organization_id', 1)->count());
+    }
+
+    public function test_roster_preview_is_read_only_scoped_and_checks_both_username_stores(): void
+    {
+        $secret = 'local-test-only-secret-32-bytes-minimum-2026';
+        config()->set('services.jwt.secret', $secret);
+        $actorToken = AuthCredentials::issue(DB::table('users')->find(10), $secret);
+        $endpoint = '/api/institutions/jabalia/internal-teachers/bulk-preview';
+        $data = ['usernames' => ['taken-one', 'taken-two', 'elsewhere', 'available']];
+        $this->postJson($endpoint, $data)->assertUnauthorized();
+        DB::table('organization_user')->insert(['organization_id' => 1, 'user_id' => 10, 'role' => 'teacher']);
+        $this->withToken($actorToken)->postJson($endpoint, $data)->assertForbidden();
+        DB::table('organization_user')->where('user_id', 10)->update(['role' => 'owner']);
+        $record = $this->invoke('store', ['name' => 'Teacher One', 'username' => 'taken-one'])->getData(true)['accounts'][0];
+        $this->invoke('store', ['name' => 'Other Teacher', 'username' => 'elsewhere'], 2);
+        DB::table('users')->insert([
+            'name' => 'Reserved Identifier', 'email' => 'taken-two@jabalia.edubridge',
+            'role' => 'teacher', 'password_hash' => 'stub',
+        ]);
+        $beforeUsers = DB::table('users')->count();
+        $beforeEvents = DB::table('institution_internal_account_events')->count();
+        $hash = DB::table('users')->where('id', $record['user_id'])->value('password_hash');
+        $this->withToken($actorToken)->postJson($endpoint, $data)->assertOk()
+            ->assertExactJson(['taken_usernames' => ['taken-one', 'taken-two']]);
+        $this->withToken($actorToken)->postJson('/api/institutions/other/internal-teachers/bulk-preview', $data)->assertForbidden();
+        $this->assertSame($beforeUsers, DB::table('users')->count());
+        $this->assertSame($beforeEvents, DB::table('institution_internal_account_events')->count());
+        $this->assertSame($hash, DB::table('users')->where('id', $record['user_id'])->value('password_hash'));
+    }
+
+    public function test_roster_commit_rechecks_conflicts_and_will_not_repeat_or_overwrite(): void
+    {
+        $batch = ['accounts' => [
+            ['name' => 'معلم أول', 'username' => 'teacher-a'],
+            ['name' => 'معلم ثانٍ', 'username' => 'teacher-b'],
+        ]];
+        $this->assertSame(['taken_usernames' => []], $this->invoke('bulkPreview', [
+            'usernames' => ['teacher-a', 'teacher-b'],
+        ])->getData(true));
+        $this->assertNull(DB::table('organizations')->where('id', 1)->value('internal_domain'));
+        $existing = $this->invoke('store', $batch['accounts'][1])->getData(true)['accounts'][0];
+        $hash = DB::table('users')->where('id', $existing['user_id'])->value('password_hash');
+        $this->assertSame(409, $this->invoke('bulk', $batch)->status());
+        $this->assertSame(['teacher-b'], DB::table('institution_internal_identities')->pluck('username')->all());
+        $clean = ['accounts' => [$batch['accounts'][0]]];
+        $this->assertSame(201, $this->invoke('bulk', $clean)->status());
+        $this->assertSame(409, $this->invoke('bulk', $clean)->status());
+        $this->assertSame(2, DB::table('institution_internal_identities')->count());
+        $this->assertSame($hash, DB::table('users')->where('id', $existing['user_id'])->value('password_hash'));
     }
 
     public function test_account_lock_and_password_reset_invalidate_sessions(): void

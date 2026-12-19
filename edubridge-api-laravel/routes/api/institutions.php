@@ -59,6 +59,7 @@ Route::prefix('/institutions/{organizationSlug}')
             ->middleware('throttle:10,1');
         Route::get('/internal-teachers', [InstitutionInternalTeacherController::class, 'index']);
         Route::post('/internal-teachers', [InstitutionInternalTeacherController::class, 'store'])->middleware('throttle:10,1');
+        Route::post('/internal-teachers/bulk-preview', [InstitutionInternalTeacherController::class, 'bulkPreview'])->middleware('throttle:15,1');
         Route::post('/internal-teachers/bulk', [InstitutionInternalTeacherController::class, 'bulk'])->middleware('throttle:3,1');
         Route::patch('/internal-teachers/{identity}', [InstitutionInternalTeacherController::class, 'update'])->whereNumber('identity')->middleware('throttle:10,1');
         Route::post('/internal-teachers/{identity}/reset-password', [InstitutionInternalTeacherController::class, 'resetPassword'])->whereNumber('identity')->middleware('throttle:10,1');

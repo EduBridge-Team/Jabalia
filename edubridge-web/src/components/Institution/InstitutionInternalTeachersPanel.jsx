@@ -1,34 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import { bulkCreateInstitutionInternalTeachers, createInstitutionInternalTeacher, fetchInstitutionInternalTeachers, resetInstitutionInternalTeacherPassword, setInstitutionInternalTeacherActive } from '../../api'
+import { bulkCreateInstitutionInternalTeachers, createInstitutionInternalTeacher, fetchInstitutionInternalTeachers, previewInstitutionInternalTeacherRoster, resetInstitutionInternalTeacherPassword, setInstitutionInternalTeacherActive } from '../../api'
+
+import { applyTakenUsernames, parseTeacherCsv, teacherRosterRows } from './teacherRosterRows.js'
 
 const EMPTY = { name: '', username: '' }
 
-function parseCsv(csv) {
-  const lines = csv.replace(/^\uFEFF/, '').trim().split(/\r?\n/).filter(Boolean)
-  if (!lines.length) throw new Error('ملف CSV فارغ')
-  const rows = lines.map(line => {
-    // Quoted names and escaped double quotes are supported.
-    const columns = []; let field = ''; let quoted = false
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i]
-      if (ch === '"' && quoted && line[i + 1] === '"') { field += '"'; i++ }
-      else if (ch === '"') quoted = !quoted
-      else if (ch === ',' && !quoted) { columns.push(field.trim()); field = '' }
-      else field += ch
-    }
-    if (quoted) throw new Error('تنسيق CSV غير صحيح')
-    columns.push(field.trim())
-    if (columns.length !== 2) throw new Error('كل سطر يجب أن يحتوي الاسم واسم المستخدم فقط')
-    return { name: columns[0], username: columns[1].toLowerCase() }
-  })
-  if (rows[0].name.toLowerCase() === 'name' && rows[0].username === 'username') rows.shift()
-  if (!rows.length || rows.length > 100) throw new Error('عدد الحسابات يجب أن يكون بين 1 و100')
-  const pattern = /^[a-z0-9][a-z0-9._-]{1,63}$/
-  if (rows.some(row => !row.name || row.name.length > 190 || !pattern.test(row.username))) {
-    throw new Error('تحقق من الأسماء ومعرّفات الدخول في الملف')
-  }
-  if (new Set(rows.map(row => row.username)).size !== rows.length) throw new Error('يوجد اسم مستخدم مكرر في الملف')
-  return rows
+const ROSTER_ERRORS = {
+  columns: 'استخدم عمودَي الاسم واسم المستخدم فقط',
+  name: 'الاسم مفقود أو غير صالح',
+  username: 'اسم المستخدم مفقود أو غير صالح؛ أدخله كنص',
+  duplicate: 'اسم المستخدم مكرر في الملف',
+  taken: 'اسم المستخدم مستخدم بالفعل',
 }
 
 export default function InstitutionInternalTeachersPanel({ slug, onCreated }) {
@@ -36,7 +18,8 @@ export default function InstitutionInternalTeachersPanel({ slug, onCreated }) {
   const [domain, setDomain] = useState('')
   const [cursor, setCursor] = useState(null)
   const [form, setForm] = useState(EMPTY)
-  const [csv, setCsv] = useState('')
+  const [roster, setRoster] = useState(null)
+  const readyRows = roster?.rows.filter(row => row.errors.length === 0) || []
   const [credentials, setCredentials] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -75,6 +58,67 @@ export default function InstitutionInternalTeachersPanel({ slug, onCreated }) {
     finally { setBusy(false) }
   }
 
+  async function previewRoster(rows) {
+    const usernames = rows.filter(row => !row.errors.length).map(row => row.username)
+    if (!usernames.length) return rows
+    const result = await previewInstitutionInternalTeacherRoster(slug, usernames)
+    if (!Array.isArray(result.taken_usernames)) throw new Error('تعذّر التحقق من أسماء المستخدمين')
+    return applyTakenUsernames(rows, result.taken_usernames)
+  }
+
+  async function selectRoster(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || busy) return
+    setBusy(true); setError(''); setNotice(''); setRoster(null)
+    try {
+      const xlsx = /\.xlsx$/i.test(file.name)
+      let matrix
+      if (xlsx) {
+        const { readTeacherWorkbook } = await import('./teacherRosterWorkbook.js')
+        matrix = await readTeacherWorkbook(file)
+      } else {
+        if (!/\.csv$/i.test(file.name)) throw new Error('اختر ملف Excel بصيغة XLSX أو ملف CSV')
+        if (file.size > 100000) throw new Error('ملف CSV أكبر من الحد المسموح')
+        matrix = parseTeacherCsv(await file.text())
+      }
+      const source = teacherRosterRows(matrix, xlsx)
+      setRoster({ source, rows: await previewRoster(source), committed: false })
+    } catch (e) { setError(e.message || 'تعذرت قراءة الملف') }
+    finally { setBusy(false) }
+  }
+
+  async function commitRoster() {
+    if (busy || !roster || roster.committed || !readyRows.length) return
+    const accounts = readyRows.map(({ name, username }) => ({ name, username }))
+    setBusy(true); setError(''); setNotice('')
+    try {
+      let response
+      try {
+        response = await bulkCreateInstitutionInternalTeachers(slug, accounts)
+        if (response.created !== accounts.length || !Array.isArray(response.accounts)) {
+          throw new Error('تعذّر تأكيد نتيجة الاستيراد')
+        }
+      } catch (e) {
+        // A conflict can arise after preview; a lost response can also hide a successful commit.
+        // Never retry automatically. Require a successful fresh check before enabling confirmation again.
+        setRoster(null)
+        try {
+          setRoster({ ...roster, rows: await previewRoster(roster.source) })
+          setError(`تعذّر تأكيد الاستيراد: ${e.message}. تم تحديث المعاينة. راجع الحسابات الموجودة قبل المحاولة مجدداً.`)
+        } catch {
+          setError('تعذّر تأكيد الاستيراد وتحديث المعاينة. راجع الحسابات الموجودة وأعد اختيار الملف قبل المحاولة مجدداً.')
+        }
+        return
+      }
+      setCredentials(response.accounts)
+      setRoster({ ...roster, committed: true })
+      setNotice(`تم إنشاء ${response.created} من الحسابات. لم تُستورد الصفوف غير الصالحة.`)
+      try { await reload(); onCreated?.() }
+      catch { setError('تم إنشاء الحسابات، لكن تعذّر تحديث القائمة. لا تكرر الاستيراد لتحديثها.') }
+    } finally { setBusy(false) }
+  }
+
   return <section className="institution-panel" aria-label="حسابات المعلمين الداخلية">
     <h2>حسابات المعلمين الداخلية</h2>
     <p>أنشئ حسابات المعلمين مباشرة دون بريد إلكتروني. النطاق الداخلي <bdi dir="ltr">{domain || '—'}</bdi> مخصص للدخول فقط وليس صندوق بريد.</p>
@@ -89,19 +133,28 @@ export default function InstitutionInternalTeachersPanel({ slug, onCreated }) {
       <label>اسم المستخدم<input dir="ltr" required pattern="[a-z0-9][a-z0-9._-]{1,63}" value={form.username} onChange={e => setForm({ ...form, username: e.target.value.toLowerCase() })} /></label>
       <button className="btn" disabled={busy || !domain}>إنشاء الحساب بكلمة مرور أولية تلقائية</button>
     </form>
-    <h3>استيراد معلمين من CSV</h3>
-    <p>عمودان فقط: <code>name,username</code>. أول سطر يمكن أن يكون ترويسة. حد أقصى 100 معلم لكل دفعة. يتم إنشاء كلمات مرور مختلفة لكل حساب.</p>
-    <input aria-label="ملف المعلمين CSV" type="file" accept=".csv,text/csv" disabled={busy} onChange={async e => {
-      const file = e.target.files?.[0]
-      if (!file) return
-      if (file.size > 100000) { setError('الملف أكبر من الحد المسموح'); return }
-      try { setCsv(await file.text()); setError('') } catch { setError('تعذرت قراءة الملف') }
-      e.target.value = ''
-    }} />
-    <button type="button" className="btn outline" disabled={busy || !csv || !domain} onClick={() => {
-      try { const rows = parseCsv(csv); execute(() => bulkCreateInstitutionInternalTeachers(slug, rows), 'تم إنشاء الحسابات بنجاح. احتفظ بكلمات المرور بأمان.'); setCsv('') }
-      catch (e) { setError(e.message) }
-    }}>استيراد المعلمين</button>
+    <h3>استيراد حسابات المعلمين</h3>
+    <p>استخدم العمودين <code>name,username</code> فقط. في Excel استخدم ورقة واحدة وأدخل أسماء المستخدمين كنص. الحد الأقصى 100 معلم لكل دفعة.</p>
+    <p><a href="/teacher-roster-template.xlsx" download>تنزيل قالب Excel للمعلمين</a></p>
+    <label>ملف المعلمين (Excel أو CSV)
+      <input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" disabled={busy || !domain} onChange={selectRoster} />
+    </label>
+    {roster && <section className="institution-panel teacher-roster-preview" aria-label={roster.committed ? 'نتيجة الاستيراد' : 'معاينة الاستيراد'}>
+      <h4>{roster.committed ? 'نتيجة الاستيراد' : 'معاينة قبل إنشاء الحسابات'}</h4>
+      <p role="status">{readyRows.length} {roster.committed ? 'تم إنشاؤها' : 'جاهزة للاستيراد'}، {roster.rows.length - readyRows.length} {roster.committed ? 'لم تُستورد' : 'لن تُستورد'}.</p>
+      <table className="teacher-roster-table">
+        <thead><tr><th scope="col">صف</th><th scope="col">الاسم</th><th scope="col">اسم المستخدم</th><th scope="col">الحالة</th></tr></thead>
+        <tbody>{roster.rows.map(row => <tr key={row.row}>
+          <th scope="row">{row.row}</th><td><bdi>{row.name || '–'}</bdi></td>
+          <td><bdi dir="ltr">{row.username || '–'}</bdi></td>
+          <td>{row.errors.length ? row.errors.map(code => ROSTER_ERRORS[code]).join('، ') : roster.committed ? 'تم الإنشاء' : 'جاهز'}</td>
+        </tr>)}</tbody>
+      </table>
+      {!roster.committed && <div className="teacher-roster-actions">
+        <button type="button" className="btn" disabled={busy || !readyRows.length} onClick={commitRoster}>تأكيد إنشاء الحسابات ({readyRows.length})</button>
+        <button type="button" className="btn outline" disabled={busy} onClick={() => setRoster(null)}>إلغاء المعاينة</button>
+      </div>}
+    </section>}
     {credentials.length > 0 && <section className="institution-panel" aria-label="كلمات مرور مؤقتة">
       <h3>بيانات الدخول المؤقتة (تظهر مرة واحدة)</h3>
       <p>شارك كلمة مرور كل معلم معه فقط من قناة آمنة. لا يُنشئ هذا النظام بريداً إلكترونياً.</p>
