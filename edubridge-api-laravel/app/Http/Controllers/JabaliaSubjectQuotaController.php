@@ -60,7 +60,9 @@ class JabaliaSubjectQuotaController extends Controller
             }
             $current = DB::table('timetable_entries')
                 ->where('section_id', $section->id)->where('subject_id', $data['subject_id'])
-                ->where('academic_year_id', $section->academic_year_id)->count();
+                ->where('academic_year_id', $section->academic_year_id)
+                ->groupBy('academic_term_id')->selectRaw('COUNT(*) AS lesson_count')
+                ->pluck('lesson_count')->max() ?? 0;
             if ($current > $data['weekly_periods'])
                 return response()->json(['error' => 'يوجد بالفعل عدد حصص يتجاوز الحد الجديد'], 409);
 
