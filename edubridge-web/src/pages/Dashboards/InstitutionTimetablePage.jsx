@@ -388,13 +388,13 @@ export default function InstitutionTimetablePage() {
               </div>
             )}
           </section>
-          {!filtered.length ? <p>لا توجد حصص مطابقة.</p> : <div className="institution-actions">
+          {!filtered.length ? <p>لا توجد حصص مطابقة.</p> : <div className="institution-actions institution-timetable-cards">
             {DAYS.map((day, index) => {
               const dayEntries = filtered.filter((entry) => Number(entry.weekday) === ISO_DAYS[index])
               if (!dayEntries.length) return null
               return <section key={day} className="institution-panel" aria-label={`حصص ${day}`}>
                 <h3>{day} — {dayEntries.length} حصة</h3>
-                <div className="institution-actions">
+                <div className="institution-actions institution-timetable-cards">
                   {dayEntries.map((entry) => <div key={entry.id} className="institution-panel">
                     <b>الحصة {entry.period_number}</b>
                     <p>{entry.grade_name} / {entry.section_name} — {entry.subject_name}{subjectCodes[String(entry.subject_id)] ? ` (${subjectCodes[String(entry.subject_id)]})` : ''}</p>
