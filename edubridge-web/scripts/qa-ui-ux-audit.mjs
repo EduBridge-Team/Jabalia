@@ -265,33 +265,61 @@ try {
     const subject = { id: 8303, name: 'اللغة العربية وآدابها والمهارات اللغوية', code: 'ARB-8303' }
     const lessons = [1, 3].flatMap(weekday => [1, 2].map(period_number => ({
       id: weekday * 10 + period_number,
-      weekday, period_number, academic_year_id: 8300, section_id: sectionId,
+      weekday, period_number, academic_year_id: 8300, academic_term_id: 8411, section_id: sectionId,
       grade_name: 'الصف السابع الأساسي', section_name: 'الشعبة الأولى',
       subject_id: subject.id, subject_name: subject.name,
       teacher_id: 8304, teacher_name: 'المعلم الاصطناعي للمهارات اللغوية',
       room: 'مختبر القراءة والتعبير الكتابي',
     })))
+    const earlierLesson = { ...lessons[0], id: 9901, academic_term_id: 8410, subject_name: 'حصة الفصل الأول فقط' }
+    const legacyLesson = { ...lessons[0], id: 9902, academic_term_id: null, subject_name: 'حصة قديمة بلا فصل' }
     const schoolPath = '/api/institutions/jabalia/schools/8301'
     const fixtures = {
       '/api/institutions/my-organization': { organization: { id: 8201, slug: 'jabalia', name: 'مؤسسة اختبار', settings: {} } },
       '/api/institutions/jabalia/schools': { schools: [{ id: 8301, name: 'مدرسة اختبار' }] },
       [`${schoolPath}/academic`]: {
         academic_years: [{ id: 8300, name: 'سنة الاختبار', is_current: true }],
+        academic_terms: [
+          { id: 8410, academic_year_id: 8300, name: 'الفصل الأول', starts_on: '2026-09-01', ends_on: '2027-01-19' },
+          { id: 8411, academic_year_id: 8300, name: 'الفصل الثاني', starts_on: '2027-01-20', ends_on: '2027-06-15' },
+        ],
         sections: [{ id: sectionId, academic_year_id: 8300, name: 'الشعبة الأولى', grade_name: 'الصف السابع' }],
         subjects: [subject],
       },
       [`${schoolPath}/participants`]: { teachers: [{ id: 8304, name: 'المعلم الاصطناعي' }], teacher_assignments: [] },
-      [`${schoolPath}/timetable`]: { timetable: lessons },
+      [`${schoolPath}/timetable`]: { today: '2027-02-01', timetable: [earlierLesson, legacyLesson, ...lessons] },
       [`${schoolPath}/timetable-settings`]: { weekdays: [7, 1, 2, 3, 4], periods: [{ starts_at: '08:00', ends_at: '08:40' }, { starts_at: '08:40', ends_at: '09:20' }] },
       [`${schoolPath}/subject-quotas`]: { quotas: [] },
     }
-    const c = await context({ width: 1101, user: { ...parent, name: 'مدير اصطناعي', role: 'institution' }, api: (path, request) =>
-      request.method() === 'GET' && Object.hasOwn(fixtures, path) ? { json: fixtures[path] } : null })
+    const writes = []
+    const c = await context({ width: 1101, user: { ...parent, name: 'مدير اصطناعي', role: 'institution' }, api: (path, request) => {
+      if (path === `${schoolPath}/timetable` && request.method() === 'POST') {
+        const lesson = request.postDataJSON()
+        writes.push(lesson)
+        const row = { ...lesson, id: 9903, grade_name: 'الصف السابع', subject_name: 'حصة الفصل الثاني الجديدة', section_name: 'الشعبة الأولى' }
+        fixtures[path].timetable.push(row)
+        return { status: 201, json: { timetable_entry: row } }
+      }
+      return request.method() === 'GET' && Object.hasOwn(fixtures, path) ? { json: fixtures[path] } : null
+    } })
     try {
       const page = await c.newPage()
       await page.goto(origin + '/institution/timetable')
       const days = page.getByRole('region', { name: /^حصص (الاثنين|الأربعاء)$/ })
       await days.last().waitFor()
+      const term = page.getByLabel('الفصل الدراسي', { exact: true })
+      assert.equal(await term.inputValue(), '8411')
+      await term.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `${artifacts}/jabalia-semester-selector-1101.png` })
+      await term.selectOption('8410')
+      const saved = page.locator('.institution-timetable-cards').first()
+      await saved.getByText(/حصة الفصل الأول فقط/).waitFor()
+      assert.equal(await saved.getByText(/حصة قديمة بلا فصل/).count(), 0)
+      await term.selectOption('')
+      await saved.getByText(/حصة قديمة بلا فصل/).waitFor()
+      assert.equal(await page.getByRole('button', { name: 'إضافة الحصة', exact: true }).isDisabled(), true)
+      await term.selectOption('8411')
+      assert.equal(await saved.getByText(/حصة الفصل الأول فقط|حصة قديمة بلا فصل/).count(), 0)
       await page.evaluate(() => document.fonts.ready)
       const measurements = []
       for (const width of [1101, 1100, 390, 1280]) {
@@ -322,6 +350,37 @@ try {
       }), true, 'Wide RTL table can scroll inside its own region')
       await assertFits(page)
       assert.ok(measurements.every(({ overflow }) => overflow.every(px => px <= 1)), JSON.stringify(measurements))
+      const addButton = page.getByRole('button', { name: 'إضافة الحصة', exact: true })
+      const addForm = page.locator('form').filter({ has: addButton })
+      await addForm.getByLabel('الشعبة', { exact: true }).selectOption(String(sectionId))
+      await addForm.getByLabel('المادة', { exact: true }).selectOption(String(subject.id))
+      await addButton.click()
+      await saved.getByText(/حصة الفصل الثاني الجديدة/).waitFor()
+      assert.equal(writes[0].academic_term_id, 8411)
+      await term.selectOption('8410')
+      await saved.getByText(/حصة الفصل الأول فقط/).waitFor()
+      assert.equal(await saved.getByText(/حصة الفصل الثاني الجديدة/).count(), 0)
+    } finally { await c.close() }
+  })
+  await test('Jabalia teacher sees the assigned homeroom timetable without edit controls', async () => {
+    const personal = { id: 91, weekday: 1, period_number: 1, subject_name: 'اللغة العربية', grade_name: 'الصف السابع', section_name: 'أ' }
+    const homeroom = { ...personal, id: 92, period_number: 2, subject_name: 'رياضيات الشعبة', teacher_name: 'المعلم الاصطناعي' }
+    const c = await context({ user: { ...parent, name: 'معلم اصطناعي', role: 'teacher' }, api: path =>
+      path === '/api/institutions/jabalia/my-timetable' ? { json: {
+        timetable: [personal], substitutions: [], homeroom_sections: [
+          { section_id: 1, school_name: 'مدرسة اختبار', grade_name: 'الصف السابع', section_name: 'أ', timetable: [homeroom] },
+        ],
+      } } : null })
+    try {
+      const page = await c.newPage()
+      await page.goto(origin + '/teacher/timetable')
+      await page.getByText('اللغة العربية', { exact: true }).waitFor()
+      const section = page.getByRole('region', { name: /جدول شعبة الإشراف/ })
+      await section.getByText('رياضيات الشعبة', { exact: true }).waitFor()
+      assert.equal(await section.getByRole('button').count(), 0)
+      await assertFits(page)
+      await section.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `${artifacts}/jabalia-homeroom-390.png` })
     } finally { await c.close() }
   })
   await test('no uncaught browser exceptions or unexpected API calls', async () => {
