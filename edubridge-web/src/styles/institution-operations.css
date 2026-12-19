@@ -271,3 +271,10 @@
 .institution-operations-page .institution-weekly-lesson { display: grid; gap: 5px; margin: 0 0 6px; }
 .institution-operations-page .institution-weekly-lesson small { color: var(--muted, #667085); }
 .institution-operations-page .institution-weekly-empty { color: var(--muted, #667085); }
+
+.teacher-roster-preview { margin-block: .75rem; }
+.teacher-roster-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: start; }
+.teacher-roster-table th, .teacher-roster-table td { padding: .4rem .25rem; text-align: start; overflow-wrap: anywhere; vertical-align: top; }
+.teacher-roster-table thead th { overflow-wrap: normal; }
+.teacher-roster-table th:first-child { width: 2.65rem; white-space: nowrap; text-align: center; }
+.teacher-roster-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .75rem; }
