@@ -260,6 +260,70 @@ try {
       assert.equal(await page.getByText('لا توجد نتائج مطابقة', { exact: true }).count(), 0)
     } finally { release(); await c.close() }
   })
+  await test('Jabalia saved lesson panels fit at the drawer breakpoint without clipping the weekly table', async () => {
+    const sectionId = 8302
+    const subject = { id: 8303, name: 'اللغة العربية وآدابها والمهارات اللغوية', code: 'ARB-8303' }
+    const lessons = [1, 3].flatMap(weekday => [1, 2].map(period_number => ({
+      id: weekday * 10 + period_number,
+      weekday, period_number, academic_year_id: 8300, section_id: sectionId,
+      grade_name: 'الصف السابع الأساسي', section_name: 'الشعبة الأولى',
+      subject_id: subject.id, subject_name: subject.name,
+      teacher_id: 8304, teacher_name: 'المعلم الاصطناعي للمهارات اللغوية',
+      room: 'مختبر القراءة والتعبير الكتابي',
+    })))
+    const schoolPath = '/api/institutions/jabalia/schools/8301'
+    const fixtures = {
+      '/api/institutions/my-organization': { organization: { id: 8201, slug: 'jabalia', name: 'مؤسسة اختبار', settings: {} } },
+      '/api/institutions/jabalia/schools': { schools: [{ id: 8301, name: 'مدرسة اختبار' }] },
+      [`${schoolPath}/academic`]: {
+        academic_years: [{ id: 8300, name: 'سنة الاختبار', is_current: true }],
+        sections: [{ id: sectionId, academic_year_id: 8300, name: 'الشعبة الأولى', grade_name: 'الصف السابع' }],
+        subjects: [subject],
+      },
+      [`${schoolPath}/participants`]: { teachers: [{ id: 8304, name: 'المعلم الاصطناعي' }], teacher_assignments: [] },
+      [`${schoolPath}/timetable`]: { timetable: lessons },
+      [`${schoolPath}/timetable-settings`]: { weekdays: [7, 1, 2, 3, 4], periods: [{ starts_at: '08:00', ends_at: '08:40' }, { starts_at: '08:40', ends_at: '09:20' }] },
+      [`${schoolPath}/subject-quotas`]: { quotas: [] },
+    }
+    const c = await context({ width: 1101, user: { ...parent, name: 'مدير اصطناعي', role: 'institution' }, api: (path, request) =>
+      request.method() === 'GET' && Object.hasOwn(fixtures, path) ? { json: fixtures[path] } : null })
+    try {
+      const page = await c.newPage()
+      await page.goto(origin + '/institution/timetable')
+      const days = page.getByRole('region', { name: /^حصص (الاثنين|الأربعاء)$/ })
+      await days.last().waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      const measurements = []
+      for (const width of [1101, 1100, 390, 1280]) {
+        await page.setViewportSize({ width, height: 900 })
+        await days.first().scrollIntoViewIfNeeded()
+        if (width === 1101) await page.screenshot({ path: `${artifacts}/jabalia-saved-lessons-1101.png` })
+        const overflow = await days.evaluateAll(panels => panels.map(panel => {
+          const excess = (item, grid) => {
+            const a = item.getBoundingClientRect()
+            const b = grid.getBoundingClientRect()
+            return Math.max(b.left - a.left, a.right - b.right)
+          }
+          return Math.max(excess(panel, panel.parentElement), ...[...panel.querySelectorAll('.institution-panel')]
+            .map(card => excess(card, card.parentElement)))
+        }))
+        assert.equal(overflow.length, 2)
+        measurements.push({ width, overflow })
+        await assertFits(page)
+      }
+      await page.setViewportSize({ width: 390, height: 900 })
+      await page.getByLabel('تصفية حسب الشعبة').selectOption(String(sectionId))
+      const scroller = page.getByRole('region', { name: 'تمرير الجدول الأسبوعي' })
+      await scroller.waitFor()
+      assert.equal(await scroller.evaluate(element => {
+        if (element.scrollWidth <= element.clientWidth) return false
+        element.scrollLeft = -100
+        return element.scrollLeft < 0
+      }), true, 'Wide RTL table can scroll inside its own region')
+      await assertFits(page)
+      assert.ok(measurements.every(({ overflow }) => overflow.every(px => px <= 1)), JSON.stringify(measurements))
+    } finally { await c.close() }
+  })
   await test('no uncaught browser exceptions or unexpected API calls', async () => {
     assert.deepEqual(pageErrors, [], 'Uncaught browser exceptions')
     assert.deepEqual(unexpectedApi, [], 'Unexpected API calls')
