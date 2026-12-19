@@ -51,7 +51,7 @@ class InstitutionTimetableRepository implements InstitutionTimetableCreator, Ins
     }
     late final InstitutionTimetable after;
     try {
-      after = await load();
+      after = await _load(includeHistory: organizationSlug == 'jabalia');
     } on EnrollmentApiException catch (e) {
       if (e.failure == EnrollmentFailure.session || e.failure == EnrollmentFailure.forbidden ||
           e.failure == EnrollmentFailure.invalidResponse || e.failure == EnrollmentFailure.unavailable) rethrow;
@@ -63,7 +63,7 @@ class InstitutionTimetableRepository implements InstitutionTimetableCreator, Ins
   }
   @override
   Future<TimetableCreationData> loadCreationData() async {
-    final timetable = await load();
+    final timetable = await _load(includeHistory: organizationSlug == 'jabalia');
     final members = await InstitutionTeacherAssignmentsRepository(organizationSlug: organizationSlug,
       organizationId: organizationId, schoolId: schoolId, client: _client).load();
     return TimetableCreationData(timetable, members.teachers);
@@ -90,7 +90,7 @@ class InstitutionTimetableRepository implements InstitutionTimetableCreator, Ins
     }
     late final InstitutionTimetable after;
     try {
-      after = await load();
+      after = await _load(includeHistory: organizationSlug == 'jabalia');
     } on EnrollmentApiException catch (e) {
       if (e.failure == EnrollmentFailure.session || e.failure == EnrollmentFailure.forbidden ||
           e.failure == EnrollmentFailure.invalidResponse || e.failure == EnrollmentFailure.unavailable) rethrow;
@@ -104,10 +104,12 @@ class InstitutionTimetableRepository implements InstitutionTimetableCreator, Ins
   }
 
   @override
-  Future<InstitutionTimetable> load() async {
+  Future<InstitutionTimetable> load() => _load();
+
+  Future<InstitutionTimetable> _load({bool includeHistory = false}) async {
     final academic = await InstitutionAcademicRepository(organizationSlug: organizationSlug, schoolId: schoolId, client: _client).load();
     if (academic.organizationId != organizationId) throw const EnrollmentApiException(EnrollmentFailure.forbidden);
-    final data = await _client.get(_root);
+    final data = await _client.get(includeHistory ? '$_root?include_history=1' : _root);
     try {
       return InstitutionTimetable.fromJson(academic, data);
     } on FormatException {
