@@ -56,23 +56,45 @@ class InstitutionInternalTeacherController extends Controller
             'name' => $data['name'],
             'username' => $data['username'],
             'password' => $data['password'] ?? null,
-        ]], false);
+        ]]);
+    }
+
+    public function bulkPreview(Request $request, string $organizationSlug): JsonResponse
+    {
+        $org = $request->attributes->get('organization');
+        if (!$org || !$request->attributes->get('jwt_user')) return response()->json(['error' => 'Forbidden'], 403);
+        if (!$this->ready()) return response()->json(['error' => 'Institution account schema unavailable'], 503);
+
+        $data = $request->validate([
+            'usernames' => ['required', 'array', 'list', 'min:1', 'max:100'],
+            'usernames.*' => ['required', 'string', 'distinct', 'regex:/^[a-z0-9][a-z0-9._-]{1,63}$/D'],
+        ]);
+        $domain = $this->domain($org);
+        if (!$domain || !preg_match('/^[a-z][a-z0-9-]{2,39}\.edubridge$/D', $domain)
+            || DB::table('schools')->where('internal_domain', $domain)->exists()) {
+            return response()->json(['error' => 'Institution login namespace unavailable'], 409);
+        }
+
+        return response()->json([
+            'taken_usernames' => $this->takenUsernames($org->id, $domain, $data['usernames']),
+        ])->header('Cache-Control', 'no-store');
     }
 
     public function bulk(Request $request, string $organizationSlug): JsonResponse
     {
-        // CSV is parsed client-side. Only names and usernames reach the API;
+        // Roster files are parsed client-side. Only names and usernames reach the API;
         // passwords are generated on the server and returned once.
         $data = Validator::make($request->all(), [
-            'accounts' => ['required', 'array', 'min:1', 'max:100'],
+            'accounts' => ['required', 'array', 'list', 'min:1', 'max:100'],
+            'accounts.*' => ['required', 'array:name,username'],
             'accounts.*.name' => ['required', 'string', 'max:190'],
             'accounts.*.username' => ['required', 'string', 'regex:/^[a-z0-9][a-z0-9._-]{1,63}$/D'],
         ])->validate();
 
-        return $this->provision($request, $data['accounts'], true);
+        return $this->provision($request, $data['accounts']);
     }
 
-    private function provision(Request $request, array $accounts, bool $bulk): JsonResponse
+    private function provision(Request $request, array $accounts): JsonResponse
     {
         $org = $request->attributes->get('organization');
         $actor = $request->attributes->get('jwt_user');
@@ -105,16 +127,13 @@ class InstitutionInternalTeacherController extends Controller
                     DB::table('organizations')->where('id', $org->id)
                         ->update(['internal_domain' => $domain]);
                 }
-                $existing = DB::table('institution_internal_identities')
-                    ->where('organization_id', $org->id)->whereIn('username', $usernames)->exists();
-                if ($existing) throw new \DomainException('Internal username is already taken');
+                if ($this->takenUsernames($org->id, $domain, $usernames)) {
+                    throw new \DomainException('Internal username is already taken');
+                }
 
                 $created = [];
                 foreach ($accounts as $index => $account) {
                     $identifier = $usernames[$index].'@'.$domain;
-                    if (DB::table('users')->where('email', $identifier)->exists()) {
-                        throw new \DomainException('Internal username is already taken');
-                    }
                     $temporaryPassword = $account['password'] ?? null;
                     $generated = $temporaryPassword === null || $temporaryPassword === '';
                     if ($generated) $temporaryPassword = Str::random(24);
@@ -165,6 +184,20 @@ class InstitutionInternalTeacherController extends Controller
             }
             throw $e;
         }
+    }
+
+    private function takenUsernames(int $organization, string $domain, array $usernames): array
+    {
+        $identifiers = [];
+        foreach ($usernames as $username) {
+            $identifiers[$username.'@'.$domain] = $username;
+        }
+        $internal = DB::table('institution_internal_identities')
+            ->where('organization_id', $organization)->whereIn('username', $usernames)->pluck('username')->all();
+        $reserved = DB::table('users')->whereIn('email', array_keys($identifiers))->pluck('email')
+            ->map(fn (string $email) => $identifiers[$email])->all();
+
+        return array_values(array_unique(array_merge($internal, $reserved)));
     }
 
     public function update(Request $request, string $organizationSlug, int $identity): JsonResponse
