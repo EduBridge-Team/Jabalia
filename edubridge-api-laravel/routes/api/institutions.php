@@ -94,6 +94,10 @@ Route::prefix('/institutions/{organizationSlug}')
             ->whereNumber(['school', 'submission'])->middleware('throttle:20,1');
         Route::get('/behavior-reports', [JabaliaBehaviorReportController::class, 'review'])
             ->middleware('throttle:60,1');
+        Route::get('/schools/{school}/homeroom-appointments', [\App\Http\Controllers\JabaliaHomeroomAppointmentController::class, 'index'])
+            ->whereNumber('school')->middleware('throttle:60,1');
+        Route::put('/schools/{school}/homeroom-appointments/{section}', [\App\Http\Controllers\JabaliaHomeroomAppointmentController::class, 'update'])
+            ->whereNumber(['school', 'section'])->middleware('throttle:20,1');
         // Jabalia-only supervision: institution membership enforced by this route group.
         Route::get('/schools/{school}/supervisor-visits', [\App\Http\Controllers\JabaliaSupervisorVisitController::class, 'index'])->whereNumber('school');
         Route::post('/schools/{school}/supervisor-visits', [\App\Http\Controllers\JabaliaSupervisorVisitController::class, 'store'])->whereNumber('school')->middleware('throttle:10,1');
@@ -155,6 +159,7 @@ Route::prefix('/institutions/{organizationSlug}')
             Route::get('/{attendanceSession}', [InstitutionAttendanceController::class, 'show'])->whereNumber('attendanceSession');
             Route::get('/{attendanceSession}/change-history', [InstitutionAttendanceController::class, 'changeHistory'])->whereNumber('attendanceSession');
             Route::put('/{attendanceSession}/records', [InstitutionAttendanceController::class, 'mark'])->whereNumber('attendanceSession');
+            Route::put('/{attendanceSession}/corrections', [InstitutionAttendanceController::class, 'correct'])->whereNumber('attendanceSession')->middleware('throttle:20,1');
         });
 
         Route::prefix('/schools/{school}/timetable')->whereNumber('school')->group(function () {
@@ -211,6 +216,8 @@ Route::prefix('/institutions/{organizationSlug}/homeroom')
         Route::post('/sections/{section}/attendance', [\App\Http\Controllers\JabaliaHomeroomAttendanceController::class, 'start'])
             ->whereNumber('section')->middleware('throttle:10,1');
         Route::put('/sections/{section}/attendance/{session}/records', [\App\Http\Controllers\JabaliaHomeroomAttendanceController::class, 'mark'])
+            ->whereNumber('section')->whereNumber('session')->middleware('throttle:20,1');
+        Route::put('/sections/{section}/attendance/{session}/corrections', [InstitutionAttendanceController::class, 'correctHomeroom'])
             ->whereNumber('section')->whereNumber('session')->middleware('throttle:20,1');
     });
 
