@@ -344,3 +344,23 @@
 @media (max-width: 520px) {
   .institution-timetable-page .timetable-lesson-edit { grid-template-columns: minmax(0, 1fr); }
 }
+
+.institution-timetable-page .timetable-bell-form {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19.25rem), 1fr));
+  gap: .75rem;
+}
+.institution-timetable-page .timetable-bell-form > :is(fieldset, .timetable-bell-actions) { grid-column: 1 / -1; }
+.institution-timetable-page .timetable-bell-slot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .35rem .65rem;
+  padding: .65rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.institution-timetable-page .timetable-bell-slot > strong { grid-column: 1 / -1; }
+.institution-timetable-page .timetable-bell-slot > label { min-width: 0; gap: .25rem; }
+.institution-timetable-page .timetable-bell-slot input[type=time] { min-width: 0; padding-inline: .4rem; direction: ltr; }
+@media (min-width: 1050px) {
+  .institution-timetable-page .timetable-bell-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
