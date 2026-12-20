@@ -107,4 +107,4 @@ jobs:
           DB_PASSWORD: ci-only-password
           DB_URL: ''
           JWT_SECRET: ci-school-acceptance-jwt-secret
-        run: php artisan test --filter=JabaliaPostgresOrganizationLockTest
+        run: php artisan test --filter='JabaliaPostgresOrganizationLockTest|JabaliaPostgresTermBellPeriodsTest'
