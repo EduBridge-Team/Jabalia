@@ -1,3 +1,4 @@
+import JabaliaSchoolChoice from './JabaliaSchoolChoice'
 import { useEffect, useState } from 'react'
 import {
   fetchJabaliaSupervisorVisits,
@@ -87,11 +88,7 @@ export default function JabaliaSupervisorVisitsPanel({ slug, schools = [] }) {
     <h2>الزيارات الإشرافية وإجراءات المتابعة</h2>
     <p>سجل داخلي للمتابعة؛ ليس بديلًا عن نموذج الجمعية الرسمي أو توقيع الاعتماد.</p>
     {!schools.length ? <p>لا توجد مدارس تابعة متاحة.</p> : <>
-      <label>المدرسة
-        <select value={schoolId} onChange={(event) => setSelectedId(event.target.value)} disabled={busy || loading}>
-          {schools.map((s) => <option key={s.school_id} value={s.school_id}>{s.school_name}</option>)}
-        </select>
-      </label>
+      <JabaliaSchoolChoice schools={schools} value={schoolId} idKey="school_id" nameKey="school_name" onChange={(event) => setSelectedId(event.target.value)} disabled={busy || loading} />
       <form className="institution-school-form" onSubmit={add}>
         <label>تاريخ الزيارة
           <input type="date" required value={draft.visited_on}

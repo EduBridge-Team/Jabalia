@@ -1,3 +1,4 @@
+import JabaliaSchoolChoice from './JabaliaSchoolChoice'
 import { useEffect, useState } from 'react'
 import { fetchJabaliaStaffAttendanceSummary } from '../../api/institutions'
 
@@ -42,13 +43,7 @@ export default function JabaliaStaffAttendanceSummaryPanel({ slug, schools = [] 
     <p>يحتسب هذا التقرير الحالات المسجلة فقط. الأيام التي لم يُسجل فيها حضور الموظف ليست غيابًا مثبتًا، ولا يُستنتج منها الالتزام الوظيفي.</p>
     {!schools.length ? <p>لا توجد مدارس متاحة للمؤسسة.</p> : <>
       <form className="institution-school-form" onSubmit={(event) => load(event)}>
-        <label>المدرسة
-          <select value={schoolId} disabled={loading}
-            onChange={(event) => setSelected(event.target.value)}>
-            {schools.map((school) =>
-              <option key={school.school_id} value={school.school_id}>{school.school_name}</option>)}
-          </select>
-        </label>
+        <JabaliaSchoolChoice schools={schools} value={schoolId} idKey="school_id" nameKey="school_name" onChange={(event) => setSelected(event.target.value)} disabled={loading} />
         <label>من
           <input type="date" required disabled={loading} value={from}
             onChange={(event) => { setFrom(event.target.value); setReport(null) }} />

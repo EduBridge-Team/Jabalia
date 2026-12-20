@@ -1,3 +1,6 @@
+import JabaliaSectionChoice from '../../components/Institution/JabaliaSectionChoice'
+import JabaliaSchoolChoice from '../../components/Institution/JabaliaSchoolChoice'
+import { choiceId, jabaliaSchoolOptions, sectionChoiceLabel } from '../../components/Institution/jabaliaChoices'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { enrollInstitutionStudent, fetchInstitutionStudentHistory, closeInstitutionStudentEnrollment, transferInstitutionStudent, fetchInstitutionAcademicOverview, fetchInstitutionParticipants, fetchInstitutionSchools, previewJabaliaBulkPromotion, approveJabaliaBulkPromotion } from '../../api'
@@ -7,6 +10,7 @@ import '../../styles/institution-operations.css'
 export default function InstitutionStudentsPage() {
   const { slug, loading: contextLoading } = useInstitution()
   const [schools, setSchools] = useState([])
+  const [schoolsLoaded, setSchoolsLoaded] = useState(false)
   const [schoolId, setSchoolId] = useState('')
   const [academic, setAcademic] = useState(null)
   const [participants, setParticipants] = useState(null)
@@ -27,9 +31,9 @@ export default function InstitutionStudentsPage() {
     let active = true
     fetchInstitutionSchools(slug).then((data) => {
       if (!active) return
-      const list = data.schools || []
-      setSchools(list)
-      setSchoolId((previous) => previous || String(list[0]?.id || ''))
+      const list = slug === 'jabalia' ? jabaliaSchoolOptions(data.schools || []) : data.schools || []
+      setSchoolsLoaded(true); setSchools(list)
+      setSchoolId((previous) => slug === 'jabalia' ? choiceId(list, previous) : previous || String(list[0]?.id || ''))
     }).catch((err) => { if (active) setError(err.message) })
     return () => { active = false }
   }, [slug])
@@ -42,6 +46,8 @@ export default function InstitutionStudentsPage() {
     setParticipants(null)
     setPromotionPreview(null)
     setPromotionSelected([])
+    setTransferTargets({})
+    setPromotion({ source_section_id: '', target_section_id: '', promoted_on: '' })
     Promise.all([
       fetchInstitutionAcademicOverview(slug, schoolId),
       fetchInstitutionParticipants(slug, schoolId),
@@ -59,13 +65,13 @@ export default function InstitutionStudentsPage() {
 
   async function enroll(event) {
     event.preventDefault()
-    if (!slug || !schoolId || !studentId || !sectionId || saving) return
+    if (!slug || !schoolId || !studentId || !selectedSection || saving) return
     setSaving(true)
     setError('')
     setMessage('')
     try {
       await enrollInstitutionStudent(slug, schoolId, {
-        child_id: Number(studentId), section_id: Number(sectionId),
+        child_id: Number(studentId), section_id: Number(selectedSection),
       })
       const [latest, records] = await Promise.all([
         fetchInstitutionParticipants(slug, schoolId),
@@ -115,7 +121,7 @@ export default function InstitutionStudentsPage() {
 
   async function previewPromotion(event) {
     event.preventDefault()
-    if (saving) return
+    if (saving || !choiceId(sections, promotion.source_section_id, false) || !choiceId(sections, promotion.target_section_id, false) || promotion.source_section_id === promotion.target_section_id) return
     setSaving(true); setError(''); setMessage(''); setPromotionPreview(null); setPromotionSelected([])
     try {
       const data = await previewJabaliaBulkPromotion(slug, schoolId, {
@@ -149,11 +155,18 @@ export default function InstitutionStudentsPage() {
     } finally { setSaving(false) }
   }
 
+  const changeSchool = (event) => {
+    if (saving) return
+    setSchoolId(event.target.value)
+    setStudentId(''); setSectionId(''); setMessage(''); setPromotionPreview(null); setPromotionSelected([])
+  }
+
   if (contextLoading) return <main className="container">جارِ تحميل المؤسسة…</main>
   if (!slug) return <main className="container state error">هذه الصفحة متاحة من نطاق المؤسسة فقط.</main>
 
   const students = participants?.students || []
   const sections = academic?.sections || []
+  const selectedSection = slug === 'jabalia' ? choiceId(sections, sectionId) : sectionId
   const enrollments = participants?.student_enrollments || []
   return <div className="role-page role-institution institution-operations-page" dir="rtl">
     <main className="container container-wide role-dashboard institution-dashboard-v2">
@@ -161,19 +174,16 @@ export default function InstitutionStudentsPage() {
         <span className="role-eyebrow">إدارة الطلاب</span>
         <h1>تسجيل الطلاب في الشعب الدراسية</h1>
         <p>اعرض الطلاب المسجلين داخل المؤسسة واربطهم بالشعب التابعة للمدرسة المختارة.</p>
-        <div className="role-hero-actions"><Link className="btn outline" to="/institution/schools">إدارة المدارس</Link></div>
+        <div className="role-hero-actions"><Link className="btn outline" to={slug === 'jabalia' ? '/institution/settings' : '/institution/schools'}>{slug === 'jabalia' ? 'إعدادات المدرسة' : 'إدارة المدارس'}</Link></div>
       </div></section>
       <section className="institution-panel">
-        <h2>اختر المدرسة</h2>
-        <label>المدرسة
-          <select value={schoolId} onChange={(event) => {
-            setSchoolId(event.target.value)
-            setStudentId(''); setSectionId(''); setMessage(''); setPromotionPreview(null); setPromotionSelected([])
-          }}>
+        <h2>{slug === 'jabalia' ? 'المدرسة' : 'اختر المدرسة'}</h2>
+        {slug === 'jabalia' ? <JabaliaSchoolChoice schools={schools} loaded={schoolsLoaded} value={schoolId} onChange={changeSchool} disabled={saving} /> : <label>المدرسة
+          <select value={schoolId} onChange={changeSchool}>
             <option value="">اختر المدرسة</option>
             {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
-        </label>
+        </label>}
         {error && <div className="state error" role="alert">{error}</div>}
         {message && <div className="state success" role="status">{message}</div>}
         {loading && <div className="state">جارِ تحميل الطلاب والشعب…</div>}
@@ -185,7 +195,7 @@ export default function InstitutionStudentsPage() {
           </div>
           <h3>تسجيل طالب في شعبة</h3>
           {students.length === 0 && <div className="state">لا توجد ملفات طلاب مرتبطة بالمؤسسة بعد. لا يمكن تسجيل طالب قبل توفر ملفه.</div>}
-          {sections.length === 0 && <div className="state">أضف الشعب من إدارة المدارس قبل تسجيل الطلاب.</div>}
+          {sections.length === 0 && <div className="state">أضف الشعب من <Link to={slug === 'jabalia' ? '/institution/settings' : '/institution/schools'}>{slug === 'jabalia' ? 'إعدادات المدرسة' : 'إدارة المدارس'}</Link> قبل تسجيل الطلاب.</div>}
           <form className="institution-school-form" onSubmit={enroll}>
             <label>الطالب
               <select required value={studentId} onChange={(event) => setStudentId(event.target.value)}>
@@ -193,13 +203,13 @@ export default function InstitutionStudentsPage() {
                 {students.map((s) => <option key={s.id} value={s.id}>{s.name} (#{s.id})</option>)}
               </select>
             </label>
-            <label>الشعبة
+            {slug === 'jabalia' ? <JabaliaSectionChoice rows={sections} value={sectionId} onChange={(event) => setSectionId(event.target.value)} required showYear /> : <label>الشعبة
               <select required value={sectionId} onChange={(event) => setSectionId(event.target.value)}>
                 <option value="">اختر الشعبة</option>
                 {sections.map((s) => <option key={s.id} value={s.id}>{s.grade_name} — {s.name} ({s.academic_year_name})</option>)}
               </select>
-            </label>
-            <button type="submit" className="btn" disabled={saving || loading || !students.length || !sections.length}>
+            </label>}
+            <button type="submit" className="btn" disabled={saving || loading || !students.length || !selectedSection}>
               {saving ? 'جارِ الحفظ…' : 'تسجيل الطالب'}
             </button>
           </form>
@@ -208,15 +218,15 @@ export default function InstitutionStudentsPage() {
             <p>ابدأ بمعاينة الطلاب ثم اختر المؤهلين واعتمد الترفيع. لا تُحفظ أي تغييرات أثناء المعاينة.</p>
             <form className="institution-school-form" onSubmit={previewPromotion}>
               <label>الشعبة الحالية
-                <select required value={promotion.source_section_id} onChange={(e) => { setPromotion((p) => ({...p, source_section_id:e.target.value})); setPromotionPreview(null) }}>
+                <select required value={promotion.source_section_id} onChange={(e) => { setPromotion((p) => ({...p, source_section_id:e.target.value, target_section_id:''})); setPromotionPreview(null) }}>
                   <option value="">اختر شعبة السنة السابقة</option>
-                  {sections.map((item) => <option value={item.id} key={item.id}>{item.grade_name} — {item.name} ({item.academic_year_name})</option>)}
+                  {sections.map((item) => <option value={item.id} key={item.id}>{sectionChoiceLabel(item, sections, { showYear: true })}</option>)}
                 </select>
               </label>
               <label>الشعبة المستقبلة
                 <select required value={promotion.target_section_id} onChange={(e) => { setPromotion((p) => ({...p, target_section_id:e.target.value})); setPromotionPreview(null) }}>
                   <option value="">اختر شعبة الصف التالي</option>
-                  {sections.filter((item) => String(item.id) !== String(promotion.source_section_id)).map((item) => <option key={item.id} value={item.id}>{item.grade_name} — {item.name} ({item.academic_year_name})</option>)}
+                  {sections.filter((item) => String(item.id) !== String(promotion.source_section_id)).map((item) => <option key={item.id} value={item.id}>{sectionChoiceLabel(item, sections, { showYear: true })}</option>)}
                 </select>
               </label>
               <label>تاريخ الترفيع<input type="date" required value={promotion.promoted_on} onChange={(e) => { setPromotion((p) => ({...p, promoted_on:e.target.value})); setPromotionPreview(null) }} /></label>
@@ -256,14 +266,14 @@ export default function InstitutionStudentsPage() {
                 return <div className="institution-panel" key={item.id}>
                   <b>{item.child_name}</b>
                   <p>{item.grade_name} / {item.section_name}</p>
-                  <label>نقل إلى شعبة أخرى من السنة نفسها
+                  {(slug !== 'jabalia' || choices.length > 0) && <><label>نقل إلى شعبة أخرى من السنة نفسها
                     <select value={transferTargets[item.id] || ''} onChange={(event) => setTransferTargets((previous) => ({ ...previous, [item.id]: event.target.value }))}>
                       <option value="">اختر الشعبة الجديدة</option>
-                      {choices.map((section) => <option key={section.id} value={section.id}>{section.grade_name} — {section.name}</option>)}
+                      {choices.map((section) => <option key={section.id} value={section.id}>{slug === 'jabalia' ? sectionChoiceLabel(section, choices, { showYear: true }) : `${section.grade_name} — ${section.name}`}</option>)}
                     </select>
                   </label>
                   <button type="button" className="btn outline" disabled={saving || !transferTargets[item.id]}
-                    onClick={() => transferEnrollment(item)}>نقل الطالب</button>
+                    onClick={() => transferEnrollment(item)}>نقل الطالب</button></>}
                   <button type="button" className="btn outline" disabled={saving}
                     onClick={() => closeEnrollment(item, 'withdrawn')}>تسجيل انسحاب</button>
                 </div>

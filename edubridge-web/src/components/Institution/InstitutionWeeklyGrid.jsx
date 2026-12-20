@@ -1,7 +1,7 @@
 import { weeklyGridRows } from './institutionWeeklyGrid.js'
 
 export default function InstitutionWeeklyGrid({ entries, days, sectionId, periodCount, periods = [] }) {
-  if (!sectionId) return <p>اختر شعبة من فلتر «تصفية حسب الشعبة» لعرض جدولها الأسبوعي.</p>
+  if (!sectionId) return <p>اختر صفًا أو شعبة من الفلتر لعرض جدولها الأسبوعي.</p>
   const sectionEntries = entries.filter(entry => String(entry.section_id) === String(sectionId))
   const rows = weeklyGridRows(sectionEntries, days, periodCount)
   if (!rows.length) return <p>لا توجد فترات دوام محددة لهذا الجدول.</p>

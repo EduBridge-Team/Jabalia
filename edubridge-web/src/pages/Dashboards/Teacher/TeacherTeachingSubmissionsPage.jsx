@@ -22,7 +22,7 @@ export default function TeacherTeachingSubmissionsPage() {
   const inFlight = useRef(false)
   const options = useSchoolResource(`${PATH}/options`)
   const choices = (kind === PREP ? options.data?.periods : options.data?.plans) || []
-  const target = choices.find(candidate => choiceKey(kind, candidate) === form.target)
+  const target = form.target ? choices.find(candidate => choiceKey(kind, candidate) === form.target) : choices.length === 1 ? choices[0] : null
   const update = (field, value) => setForm(previous => ({ ...previous, [field]: value }))
   const changeKind = value => {
     setKind(value); setPage(1); setError(''); setMessage('')
@@ -58,13 +58,13 @@ export default function TeacherTeachingSubmissionsPage() {
         {options.data && !choices.length && <p>{kind === PREP ? 'لا توجد حصص مجدولة لتكليفاتك الحالية.' : 'لا توجد فصول دراسية متاحة لتكليفاتك الحالية.'}</p>}
         {choices.length > 0 && <form onSubmit={submit}>
           <fieldset disabled={busy} className="teaching-form">
-            <label>{kind === PREP ? 'الحصة المجدولة' : 'الشعبة والمادة والفصل الدراسي'}
+            {(choices.length !== 1 || !target) && <label>{kind === PREP ? 'الحصة المجدولة' : 'الشعبة والمادة والفصل الدراسي'}
               <select required aria-describedby={target ? 'teaching-selected-target' : undefined} value={form.target} onChange={event => setForm(previous => ({ ...previous, target: event.target.value, lesson_on: '' }))}>
                 <option value="">اختر من تكليفاتك</option>
-                {choices.map(row => <option key={choiceKey(kind, row)} value={choiceKey(kind, row)}>{choiceLabel(kind, row)}</option>)}
+                {choices.map(row => <option key={choiceKey(kind, row)} value={choiceKey(kind, row)}>{choiceLabel(kind, row, choices)}</option>)}
               </select>
-            </label>
-            {target && <p id="teaching-selected-target" className="teaching-target-summary">{choiceLabel(kind, target)}</p>}
+            </label>}
+            {target && <p id="teaching-selected-target" className="teaching-target-summary">{choiceLabel(kind, target, choices)}</p>}
             {kind === PREP && <label>تاريخ الحصة
               <input type="date" required disabled={!target} min={target?.scheduled_term_starts_on || target?.year_starts_on} max={target?.scheduled_term_ends_on || target?.year_ends_on} value={form.lesson_on} onChange={event => update('lesson_on', event.target.value)} />
             </label>}

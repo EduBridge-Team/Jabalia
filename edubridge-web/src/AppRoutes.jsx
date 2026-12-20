@@ -157,6 +157,7 @@ export default function AppRoutes() {
           <Route path="/institution" element={<RolePage roles={['institution']}><InstitutionDashboard /></RolePage>} />
           <Route path="/institution/schools" element={<JabaliaFeatureGuard feature="schools"><RolePage roles={['institution']}><InstitutionSchoolsPage /></RolePage></JabaliaFeatureGuard>} />
           <Route path="/institution/academic" element={<RolePage roles={['institution']}><InstitutionAcademicPage /></RolePage>} />
+          <Route path="/institution/settings" element={<RolePage roles={['institution']}><InstitutionAcademicPage settings /></RolePage>} />
           <Route path="/institution/behavior-reports" element={<RolePage roles={['institution']}><InstitutionBehaviorReportsPage /></RolePage>} />
           <Route path="/institution/reports" element={<RolePage roles={['institution']}><InstitutionReportsPage /></RolePage>} />
           <Route path="/institution/substitutions" element={<RolePage roles={['institution']}><InstitutionSubstitutionsPage /></RolePage>} />

@@ -1,3 +1,6 @@
+import JabaliaSectionChoice from '../../components/Institution/JabaliaSectionChoice'
+import JabaliaSchoolChoice from '../../components/Institution/JabaliaSchoolChoice'
+import { choiceId, jabaliaSchoolOptions } from '../../components/Institution/jabaliaChoices'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { assignInstitutionTeacher, removeInstitutionTeacherAssignment, fetchInstitutionTeacherInvitations, fetchInstitutionTeacherMemberships, setInstitutionTeacherActive, inviteInstitutionTeacher, revokeInstitutionTeacherInvitation, fetchInstitutionAcademicOverview, fetchInstitutionParticipants, fetchInstitutionSchools } from '../../api'
@@ -35,6 +38,7 @@ export default function InstitutionTeachersPage() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [profileSaving, setProfileSaving] = useState(false)
   const [schools, setSchools] = useState([])
+  const [schoolsLoaded, setSchoolsLoaded] = useState(false)
   const [schoolId, setSchoolId] = useState('')
   const [academic, setAcademic] = useState(null)
   const [participants, setParticipants] = useState(null)
@@ -56,9 +60,9 @@ export default function InstitutionTeachersPage() {
     let active = true
     fetchInstitutionSchools(slug).then((data) => {
       if (!active) return
-      const list = data.schools || []
-      setSchools(list)
-      setSchoolId((previous) => previous || String(list[0]?.id || ''))
+      const list = slug === 'jabalia' ? jabaliaSchoolOptions(data.schools || []) : data.schools || []
+      setSchoolsLoaded(true); setSchools(list)
+      setSchoolId((previous) => slug === 'jabalia' ? choiceId(list, previous) : previous || String(list[0]?.id || ''))
     }).catch((err) => { if (active) setError(err.message) })
     return () => { active = false }
   }, [slug])
@@ -163,9 +167,9 @@ export default function InstitutionTeachersPage() {
 
   async function assign(event) {
     event.preventDefault()
-    if (!slug || !schoolId || saving || loading || !academic || !participants) return
+    if (!slug || !schoolId || saving || loading || !academic || !participants || !selectedSection) return
     if (participants?.teacher_assignments?.some((item) => String(item.teacher_id) === form.teacher_id &&
-      String(item.section_id) === form.section_id && String(item.subject_id) === form.subject_id)) {
+      String(item.section_id) === selectedSection && String(item.subject_id) === form.subject_id)) {
       setError('هذا المعلم مكلّف بالفعل بهذه المادة والشعبة. لا يمكن إضافة التكليف نفسه مرتين.')
       return
     }
@@ -175,7 +179,7 @@ export default function InstitutionTeachersPage() {
     try {
       await assignInstitutionTeacher(slug, schoolId, {
         teacher_id: Number(form.teacher_id),
-        section_id: Number(form.section_id),
+        section_id: Number(selectedSection),
         subject_id: Number(form.subject_id),
       })
       setMessage('تم ربط المعلم بالمادة والشعبة بنجاح.')
@@ -310,7 +314,7 @@ export default function InstitutionTeachersPage() {
 
   async function submitTeacherTransfer(event) {
     event.preventDefault()
-    if (transferSaving || !selectedHistoryTeacher) return
+    if (transferSaving || !selectedHistoryTeacher || slug === 'jabalia' && !choiceId(transferSchools, transferForm.to_school_id, false)) return
     if (!window.confirm('سيتم إنهاء تكليفات المعلم في المدرسة الحالية، دون إنشاء تكليفات في المدرسة الجديدة. متابعة؟')) return
     setTransferSaving(true); setError(''); setMessage('')
     try {
@@ -340,12 +344,16 @@ export default function InstitutionTeachersPage() {
     finally { setProfileSaving(false) }
   }
 
+  const changeSchool = (event) => { if (saving || transferSaving) return; schoolLoadVersion.current += 1; setAcademic(null); setParticipants(null); setLoading(false); setSchoolId(event.target.value); setForm({ teacher_id: '', section_id: '', subject_id: '' }); setAssignmentTeacher(''); setAssignmentSubject(''); setAssignmentSection(''); setMessage('') }
+
   if (contextLoading) return <main className="container">جارِ تحميل المؤسسة…</main>
   if (!slug) return <main className="container state error">هذه الصفحة متاحة من نطاق المؤسسة المخصص فقط.</main>
 
   const teachers = participants?.teachers || []
   const assignments = participants?.teacher_assignments || []
   const sections = academic?.sections || []
+  const selectedSection = slug === 'jabalia' ? choiceId(sections, form.section_id) : form.section_id
+  const transferSchools = schools.filter((school) => String(school.id) !== String(schoolId))
   const subjects = academic?.subjects || []
   const visibleAssignments = assignments.filter((item) =>
     (!assignmentTeacher || String(item.teacher_id) === assignmentTeacher) &&
@@ -371,8 +379,8 @@ export default function InstitutionTeachersPage() {
     counts[key] = (counts[key] || 0) + 1
     return counts
   }, {})
-  const duplicateAssignment = Boolean(form.teacher_id && form.section_id && form.subject_id && assignments.some((item) =>
-    String(item.teacher_id) === form.teacher_id && String(item.section_id) === form.section_id && String(item.subject_id) === form.subject_id))
+  const duplicateAssignment = Boolean(form.teacher_id && selectedSection && form.subject_id && assignments.some((item) =>
+    String(item.teacher_id) === form.teacher_id && String(item.section_id) === selectedSection && String(item.subject_id) === form.subject_id))
 
   return (
     <div className="role-page role-institution institution-operations-page">
@@ -402,13 +410,13 @@ export default function InstitutionTeachersPage() {
           </ul>}
         </section>
         <section className="institution-panel">
-          <div className="section-heading compact"><div><h2>اختر المدرسة</h2><p>تُعرض التعيينات الخاصة بالمدرسة المحددة فقط.</p></div></div>
-          <label>المدرسة
-            <select value={schoolId} onChange={(event) => { schoolLoadVersion.current += 1; setAcademic(null); setParticipants(null); setLoading(false); setSchoolId(event.target.value); setForm({ teacher_id: '', section_id: '', subject_id: '' }); setAssignmentTeacher(''); setAssignmentSubject(''); setAssignmentSection(''); setMessage('') }}>
+          <div className="section-heading compact"><div><h2>{slug === 'jabalia' ? 'المدرسة' : 'اختر المدرسة'}</h2><p>تُعرض التعيينات الخاصة بالمدرسة المحددة فقط.</p></div></div>
+          {slug === 'jabalia' ? <JabaliaSchoolChoice schools={schools} loaded={schoolsLoaded} value={schoolId} onChange={changeSchool} disabled={saving || transferSaving} /> : <label>المدرسة
+            <select value={schoolId} onChange={changeSchool}>
               <option value="">اختر المدرسة</option>
               {schools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
             </select>
-          </label>
+          </label>}
           {error && <div className="state error" role="alert">{error}</div>}
           {message && <div className="state success" role="status">{message}</div>}
           <button className="btn outline" type="button" disabled={!schoolId || loading || saving} onClick={() => void refresh()}>إعادة تحميل بيانات المعلمين</button>
@@ -429,16 +437,16 @@ export default function InstitutionTeachersPage() {
                   <option value="">اختر المعلم</option>
                   {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select></label>
-                <label>الشعبة<select required value={form.section_id} onChange={(event) => setForm({ ...form, section_id: event.target.value })}>
+                {slug === 'jabalia' ? <JabaliaSectionChoice rows={sections} value={form.section_id} onChange={(event) => setForm({ ...form, section_id: event.target.value })} required showYear /> : <label>الشعبة<select required value={form.section_id} onChange={(event) => setForm({ ...form, section_id: event.target.value })}>
                   <option value="">اختر الشعبة</option>
                   {sections.map((s) => <option key={s.id} value={s.id}>{s.grade_name} — {s.name} ({s.academic_year_name})</option>)}
-                </select></label>
+                </select></label>}
                 <label>المادة<select required value={form.subject_id} onChange={(event) => setForm({ ...form, subject_id: event.target.value })}>
                   <option value="">اختر المادة</option>
                   {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}{s.code ? ` — ${s.code}` : ''}</option>)}
                 </select></label>
                 {duplicateAssignment && <p className="state error" role="alert">هذا التكليف موجود بالفعل لنفس المعلم والمادة والشعبة.</p>}
-                <button className="btn" type="submit" disabled={saving || loading || duplicateAssignment || !teachers.length || !sections.length || !subjects.length}>{saving ? 'جارِ الحفظ…' : 'ربط المعلم'}</button>
+                <button className="btn" type="submit" disabled={saving || loading || duplicateAssignment || !teachers.length || !selectedSection || !subjects.length}>{saving ? 'جارِ الحفظ…' : 'ربط المعلم'}</button>
               </form>
               <div className="section-heading compact"><div><h3>التعيينات الحالية</h3><p>يمكنك الاطلاع على جدول الحصص الأسبوعي بعد اختيار المعلم.</p></div>
                 <Link className="btn outline" to="/institution/timetable">عرض جدول الحصص</Link>
@@ -457,12 +465,12 @@ export default function InstitutionTeachersPage() {
                   </select>
                 </label>
               </div>
-              <label>عرض حسب الصف والشعبة
+              {slug === 'jabalia' ? <JabaliaSectionChoice rows={sections} value={assignmentSection} onChange={(event) => setAssignmentSection(event.target.value)} filter showYear /> : <label>عرض حسب الصف والشعبة
                 <select value={assignmentSection} onChange={(event) => setAssignmentSection(event.target.value)}>
                   <option value="">جميع الصفوف والشعب</option>
                   {sections.map((section) => <option key={section.id} value={section.id}>{section.grade_name} — {section.name} ({section.academic_year_name})</option>)}
                 </select>
-              </label>
+              </label>}
               <div className="academic-setup-summary" aria-label="ملخص التكليفات المطابقة">
                 <span>التكليفات: <b>{visibleAssignments.length}</b></span>
                 <span>المعلمون: <b>{filteredTeacherCount}</b></span>
@@ -504,18 +512,18 @@ export default function InstitutionTeachersPage() {
                     <button className="btn" type="submit" disabled={profileSaving}>{profileSaving ? 'جارِ الحفظ…' : 'حفظ الملف المهني'}</button>
                   </form>
                   <h4>نقل المعلم بين المدارس</h4>
-                  <form className="institution-school-form" onSubmit={submitTeacherTransfer}>
+                  {(slug !== 'jabalia' || transferSchools.length > 0) && <><form className="institution-school-form" onSubmit={submitTeacherTransfer}>
                     <label>المدرسة المستقبلة
                       <select required value={transferForm.to_school_id} onChange={(event) => setTransferForm((p) => ({ ...p, to_school_id: event.target.value }))}>
                         <option value="">اختر المدرسة</option>
-                        {schools.filter((school) => String(school.id) !== String(schoolId)).map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
+                        {transferSchools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
                       </select>
                     </label>
                     <label>تاريخ النقل<input type="date" required value={transferForm.effective_on} onChange={(event) => setTransferForm((p) => ({ ...p, effective_on: event.target.value }))} /></label>
                     <label>السبب<input maxLength="255" value={transferForm.reason} onChange={(event) => setTransferForm((p) => ({ ...p, reason: event.target.value }))} /></label>
                     <button className="btn outline" type="submit" disabled={transferSaving || !transferForm.to_school_id || !transferForm.effective_on}>{transferSaving ? 'جارِ النقل…' : 'تسجيل نقل المعلم'}</button>
                   </form>
-                  <p>النقل يُنهي تكليفات المدرسة الحالية، ولا ينشئ تكليفات تلقائية في المدرسة الجديدة.</p>
+                  <p>النقل يُنهي تكليفات المدرسة الحالية، ولا ينشئ تكليفات تلقائية في المدرسة الجديدة.</p></>}
                   {transfers.length > 0 && <ul>{transfers.map((transfer) => <li key={transfer.id}>{transfer.from_school_name} ← {transfer.to_school_name} — {transfer.effective_on}{transfer.reason ? ` — ${transfer.reason}` : ''}</li>)}</ul>}
                   <h4>الملف المهني والعقود والوثائق</h4><p>العقد الذي يحتوي على نسخة موقّعة لا يمكن استبدال ملفه أو حذفه. عند التجديد أو التصحيح، أضف سجل عقد جديدًا للحفاظ على النسخة السابقة.</p>
                   <p>ملفات المعلم الخاصة: الشهادة الجامعية، السيرة الذاتية، الخبرات، الهوية، عقد المشروع المؤقت، والإنجازات. يمكن إرفاق PDF أو JPEG أو PNG أو WebP حتى 5 ميجابايت لكل وثيقة. لا يُكتمل توثيق العقد إلا بعد رفع نسخته.</p>

@@ -1,3 +1,6 @@
+import JabaliaSectionChoice from '../../components/Institution/JabaliaSectionChoice'
+import JabaliaSchoolChoice from '../../components/Institution/JabaliaSchoolChoice'
+import { choiceId, jabaliaSchoolOptions } from '../../components/Institution/jabaliaChoices'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -19,6 +22,7 @@ const TODAY = () => {
 export default function InstitutionAttendancePage() {
   const { slug, loading: contextLoading } = useInstitution()
   const [schools, setSchools] = useState([])
+  const [schoolsLoaded, setSchoolsLoaded] = useState(false)
   const [schoolId, setSchoolId] = useState('')
   const [academic, setAcademic] = useState(null)
   const [sessions, setSessions] = useState([])
@@ -49,9 +53,9 @@ export default function InstitutionAttendancePage() {
     let active = true
     fetchInstitutionSchools(slug).then((data) => {
       if (!active) return
-      const list = data.schools || []
-      setSchools(list)
-      setSchoolId((old) => old || String(list[0]?.id || ''))
+      const list = slug === 'jabalia' ? jabaliaSchoolOptions(data.schools || []) : data.schools || []
+      setSchoolsLoaded(true); setSchools(list)
+      setSchoolId((old) => slug === 'jabalia' ? choiceId(list, old) : old || String(list[0]?.id || ''))
     }).catch((err) => { if (active) setError(err.message) })
     return () => { active = false }
   }, [slug])
@@ -60,7 +64,7 @@ export default function InstitutionAttendancePage() {
     if (!slug || !schoolId) return
     let active = true
     setLoading(true)
-    setSession(null); setRecords([]); setSelectedSession(''); setReport(null)
+    setAcademic(null); setSession(null); setRecords([]); setSelectedSession(''); setReport(null); setSectionId(''); setReportSection('')
     Promise.all([
       fetchInstitutionAcademicOverview(slug, schoolId),
       fetchInstitutionAttendance(slug, schoolId),
@@ -150,7 +154,7 @@ export default function InstitutionAttendancePage() {
 
   async function createSession(e) {
     e.preventDefault()
-    if (!sectionId || saving) return
+    if (!schoolId || !selectedSection || saving || loading) return
     if (slug === 'jabalia' && closureDays.some((item) => item.closed_on === date)) {
       setError('هذا اليوم مغلق في تقويم المدرسة ولا يُسمح بإنشاء سجل حضور.')
       return
@@ -158,7 +162,7 @@ export default function InstitutionAttendancePage() {
     setSaving(true); setError(''); setMessage('')
     try {
       const data = await createInstitutionAttendanceSession(slug, schoolId, {
-        section_id: Number(sectionId), attendance_date: date,
+        section_id: Number(selectedSection), attendance_date: date,
       })
       await refreshSessions()
       await openSession(data.attendance_session.id)
@@ -196,9 +200,12 @@ export default function InstitutionAttendancePage() {
     finally { setLoading(false) }
   }
 
+  const changeSchool = (event) => { if (saving || closureSaving) return; setAcademic(null); setSchoolId(event.target.value) }
+
   if (contextLoading) return <main className="container">جارِ تحميل المؤسسة…</main>
   if (!slug) return <main className="container state error">هذه الصفحة متاحة من نطاق المؤسسة فقط.</main>
   const sections = academic?.sections || []
+  const selectedSection = slug === 'jabalia' ? choiceId(sections, sectionId) : sectionId
   const summary = report?.summary || {}
 
   return <div className="role-page role-institution institution-operations-page" dir="rtl">
@@ -207,14 +214,14 @@ export default function InstitutionAttendancePage() {
         <span className="role-eyebrow">متابعة الحضور والغياب</span>
         <h1>حضور الطلاب والتقارير</h1>
         <p>إنشاء سجل يومي للشعبة، وتحديث حالات الطلاب، وعرض تقارير المدرسة حسب التاريخ والشعبة.</p>
-        <div className="role-hero-actions"><Link className="btn outline" to="/institution/schools">إدارة المدارس</Link></div>
+        <div className="role-hero-actions"><Link className="btn outline" to={slug === 'jabalia' ? '/institution/settings' : '/institution/schools'}>{slug === 'jabalia' ? 'إعدادات المدرسة' : 'إدارة المدارس'}</Link></div>
       </div></section>
       <section className="institution-panel">
         <h2>المدرسة</h2>
-        <select aria-label="المدرسة" value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+        {slug === 'jabalia' ? <JabaliaSchoolChoice schools={schools} loaded={schoolsLoaded} value={schoolId} onChange={changeSchool} disabled={saving || closureSaving} /> : <select aria-label="المدرسة" value={schoolId} onChange={changeSchool}>
           <option value="">اختر المدرسة</option>
           {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+        </select>}
         {error && <div className="state error" role="alert">{error}</div>}
         {message && <div className="state success" role="status">{message}</div>}
         {loading && <div className="state">جارِ التحميل…</div>}
@@ -262,13 +269,13 @@ export default function InstitutionAttendancePage() {
           <p>تُنشأ السجلات للطلاب المسجلين فعليًا في الشعبة. الحالة الأولية حاضر ويمكن تعديلها قبل الحفظ. {slug === 'jabalia' && 'في جباليا، الحالة الأولية غير مؤكدة حتى حفظ سجل حضور الطلاب صراحةً.'}</p>
           <form className="institution-school-form" onSubmit={createSession}>
             <label>التاريخ<input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></label>
-            <label>الشعبة
+            {slug === 'jabalia' ? <JabaliaSectionChoice rows={sections} value={sectionId} onChange={(event) => setSectionId(event.target.value)} required showYear /> : <label>الشعبة
               <select required value={sectionId} onChange={(e) => setSectionId(e.target.value)}>
                 <option value="">اختر الشعبة</option>
                 {sections.map((s) => <option key={s.id} value={s.id}>{s.grade_name} — {s.name}</option>)}
               </select>
-            </label>
-            <button className="btn" type="submit" disabled={saving || loading || !sections.length}>إنشاء سجل الحضور</button>
+            </label>}
+            <button className="btn" type="submit" disabled={saving || loading || !selectedSection}>إنشاء سجل الحضور</button>
           </form>
         </section>
         <section className="institution-panel">
@@ -312,12 +319,12 @@ export default function InstitutionAttendancePage() {
           <form className="institution-school-form" onSubmit={loadReport}>
             <label>من<input type="date" required value={reportFrom} onChange={(e) => setReportFrom(e.target.value)} /></label>
             <label>إلى<input type="date" required value={reportTo} onChange={(e) => setReportTo(e.target.value)} /></label>
-            <label>الشعبة
+            {slug === 'jabalia' ? <JabaliaSectionChoice rows={sections} value={reportSection} onChange={(event) => setReportSection(event.target.value)} filter showYear /> : <label>الشعبة
               <select value={reportSection} onChange={(e) => setReportSection(e.target.value)}>
                 <option value="">جميع الشعب</option>
                 {sections.map((s) => <option key={s.id} value={s.id}>{s.grade_name} — {s.name}</option>)}
               </select>
-            </label>
+            </label>}
             <button type="submit" className="btn" disabled={loading}>عرض التقرير</button>
           </form>
           {report && <>
