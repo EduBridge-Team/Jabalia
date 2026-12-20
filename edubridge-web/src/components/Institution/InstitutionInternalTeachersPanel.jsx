@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { bulkCreateInstitutionInternalTeachers, createInstitutionInternalTeacher, fetchInstitutionInternalTeachers, previewInstitutionInternalTeacherRoster, resetInstitutionInternalTeacherPassword, setInstitutionInternalTeacherActive } from '../../api'
 
+import { downloadTeacherCredentials } from './teacherCredentialsWorkbook.js'
 import { applyTakenUsernames, parseTeacherCsv, teacherRosterRows } from './teacherRosterRows.js'
 
 const EMPTY = { name: '', username: '' }
@@ -20,7 +21,32 @@ export default function InstitutionInternalTeachersPanel({ slug, onCreated }) {
   const [form, setForm] = useState(EMPTY)
   const [roster, setRoster] = useState(null)
   const readyRows = roster?.rows.filter(row => row.errors.length === 0) || []
-  const [credentials, setCredentials] = useState([])
+  const [credentialResult, setCredentialResult] = useState(null)
+  const [revealCredentials, setRevealCredentials] = useState(false)
+  const exportUsed = useRef(false)
+  const credentials = credentialResult?.accounts || []
+  const allowExport = credentialResult?.allowExport === true
+
+  function preserveJustCreated(response) {
+    exportUsed.current = false
+    setRevealCredentials(false)
+    setCredentialResult({ accounts: response.accounts, allowExport: response.credential_export_allowed === true })
+  }
+
+  function exportCredentials() {
+    if (!allowExport || !credentials.length || exportUsed.current) return
+    if (!window.confirm('يتضمن الملف كلمات مرور مقروءة. احفظه في مكان خاص واحذفه بعد تسليم البيانات. بيانات هذه الدفعة ستختفي من الصفحة بعد التنزيل. هل تريد المتابعة؟')) return
+    exportUsed.current = true
+    try {
+      downloadTeacherCredentials(credentials)
+      setCredentialResult(null)
+      setNotice('طُلب تنزيل ملف Excel على جهازك. لن تظهر بيانات هذه الدفعة مرة أخرى في الصفحة.')
+    } catch {
+      exportUsed.current = false
+      setError('تعذّر تنزيل بيانات الدخول. لم تُحفظ نسخة على الخادم.')
+    }
+  }
+
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -46,11 +72,11 @@ export default function InstitutionInternalTeachersPanel({ slug, onCreated }) {
 
   async function execute(action, success) {
     if (busy) return
-    setBusy(true); setError(''); setNotice(''); setCredentials([])
+    setBusy(true); setError(''); setNotice(''); setCredentialResult(null)
     try {
       const response = await action()
-      if (response.accounts) setCredentials(response.accounts)
-      else if (response.temporary_password) setCredentials([{ login_identifier: items.find(i => i.id === response.identity_id)?.username + '@' + domain, temporary_password: response.temporary_password }])
+      if (response.accounts) preserveJustCreated(response)
+      else if (response.temporary_password) setCredentialResult({ accounts: [{ login_identifier: items.find(i => i.id === response.identity_id)?.username + '@' + domain, temporary_password: response.temporary_password }], allowExport: false })
       setNotice(success)
       await reload()
       onCreated?.()
@@ -70,7 +96,7 @@ export default function InstitutionInternalTeachersPanel({ slug, onCreated }) {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file || busy) return
-    setBusy(true); setError(''); setNotice(''); setRoster(null)
+    setBusy(true); setError(''); setNotice(''); setRoster(null); setCredentialResult(null)
     try {
       const xlsx = /\.xlsx$/i.test(file.name)
       let matrix
@@ -111,7 +137,7 @@ export default function InstitutionInternalTeachersPanel({ slug, onCreated }) {
         }
         return
       }
-      setCredentials(response.accounts)
+      preserveJustCreated(response)
       setRoster({ ...roster, committed: true })
       setNotice(`تم إنشاء ${response.created} من الحسابات. لم تُستورد الصفوف غير الصالحة.`)
       try { await reload(); onCreated?.() }
@@ -158,8 +184,15 @@ export default function InstitutionInternalTeachersPanel({ slug, onCreated }) {
     {credentials.length > 0 && <section className="institution-panel" aria-label="كلمات مرور مؤقتة">
       <h3>بيانات الدخول المؤقتة (تظهر مرة واحدة)</h3>
       <p>شارك كلمة مرور كل معلم معه فقط من قناة آمنة. لا يُنشئ هذا النظام بريداً إلكترونياً.</p>
-      {credentials.map(row => <p key={row.login_identifier}><bdi dir="ltr">{row.login_identifier}</bdi> : <code>{row.temporary_password || 'تم اختيار كلمة مرور يدوياً'}</code></p>)}
-      <button type="button" className="btn outline" onClick={() => setCredentials([])}>إخفاء كلمات المرور</button>
+      {allowExport && <>
+        <p><strong>ملف Excel يحتوي على كلمات مرور مقروءة. احفظه في مكان خاص واحذفه بعد تسليم بيانات الدخول.</strong></p>
+        <button type="button" className="btn" disabled={busy} onClick={exportCredentials}>تنزيل بيانات الدخول (Excel)</button>
+      </>}
+      {(!allowExport || revealCredentials) && credentials.map(row => <p key={row.login_identifier}><bdi dir="ltr">{row.login_identifier}</bdi> : <code>{row.temporary_password || 'تم اختيار كلمة مرور يدوياً'}</code></p>)}
+      <div className="teacher-roster-actions">
+        {allowExport && !revealCredentials && <button type="button" className="btn outline" onClick={() => setRevealCredentials(true)}>عرض كلمات المرور</button>}
+        <button type="button" className="btn outline" onClick={() => setCredentialResult(null)}>{allowExport ? 'إغلاق بيانات الدخول' : 'إخفاء كلمات المرور'}</button>
+      </div>
     </section>}
     <h3>إدارة الحسابات الداخلية</h3>
     {items.length === 0 && <p>لا توجد حسابات داخلية بعد.</p>}
