@@ -145,8 +145,9 @@ Route::prefix('/institutions/{organizationSlug}')
             Route::post('/teacher-assignments', [InstitutionAcademicController::class, 'assignTeacher']);
             Route::delete('/teacher-assignments/{assignment}', [InstitutionAcademicController::class, 'removeTeacherAssignment'])->whereNumber('assignment');
             Route::post('/student-enrollments', [InstitutionAcademicController::class, 'enrollStudent']);
-            Route::post('/student-roster/preview', [\App\Http\Controllers\JabaliaStudentRosterController::class, 'preview'])->middleware('throttle:10,1');
-            Route::post('/student-roster/approve', [\App\Http\Controllers\JabaliaStudentRosterController::class, 'approve'])->middleware('throttle:3,1');
+            // Separate these from the shared IP counter used by the numeric health and tenant limits.
+            Route::post('/student-roster/preview', [\App\Http\Controllers\JabaliaStudentRosterController::class, 'preview'])->middleware('throttle:10,1,jabalia-student-roster-preview:');
+            Route::post('/student-roster/approve', [\App\Http\Controllers\JabaliaStudentRosterController::class, 'approve'])->middleware('throttle:3,1,jabalia-student-roster-approve:');
             Route::get('/student-enrollments', [InstitutionStudentEnrollmentController::class, 'history']);
             Route::patch('/student-enrollments/{enrollment}/status', [InstitutionStudentEnrollmentController::class, 'close'])->whereNumber('enrollment');
             Route::post('/student-enrollments/{enrollment}/transfer', [InstitutionStudentEnrollmentController::class, 'transfer'])->whereNumber('enrollment');

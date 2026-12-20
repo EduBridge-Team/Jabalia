@@ -152,6 +152,19 @@ class JabaliaStudentRosterTest extends TestCase
         return ['year_id' => $year, 'rows' => $rows];
     }
 
+    public function test_roster_throttles_are_independent_of_health_tenant_and_each_other(): void
+    {
+        $this->getJson('/api/health')->assertOk();
+        $this->getJson('/api/institutions/jabalia/context')->assertOk();
+        $this->postJson(self::PREFIX, [])->assertUnauthorized();
+        for ($i = 0; $i < 3; $i++) {
+            $this->postJson(self::APPROVE, [])->assertUnauthorized();
+        }
+        $this->postJson(self::APPROVE, [])->assertTooManyRequests()->assertHeader('Retry-After');
+        $this->postJson(self::PREFIX, [])->assertUnauthorized();
+        $this->getJson('/api/health')->assertOk();
+    }
+
     public function test_preview_preserves_admissions_and_discloses_no_id_or_name(): void
     {
         $before = DB::table('student_enrollments')->count();
