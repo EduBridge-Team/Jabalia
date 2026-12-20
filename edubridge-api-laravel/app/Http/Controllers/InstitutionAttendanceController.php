@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\JabaliaAttendanceAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -211,7 +212,11 @@ class InstitutionAttendanceController extends Controller
             ->orderBy('c.name')
             ->get();
 
-        return response()->json(['attendance_session' => $session, 'records' => $records]);
+        return response()->json([
+            'attendance_session' => $session, 'records' => $records,
+            'can_correct' => JabaliaAttendanceAccess::correctionDay($session)
+                && JabaliaAttendanceAccess::director($request, $organizationSlug, $school),
+        ]);
     }
 
     public function changeHistory(Request $request, string $organizationSlug, int $school, int $attendanceSession): JsonResponse
@@ -347,6 +352,88 @@ class InstitutionAttendanceController extends Controller
 
         return $result instanceof JsonResponse
             ? $result : response()->json(['message' => 'تم حفظ الحضور بنجاح']);
+    }
+
+    public function correct(Request $request, string $organizationSlug, int $school, int $attendanceSession): JsonResponse
+    {
+        return $this->correctDaily($request, $organizationSlug, $attendanceSession, $school, null);
+    }
+
+    public function correctHomeroom(Request $request, string $organizationSlug, int $section, int $session): JsonResponse
+    {
+        return $this->correctDaily($request, $organizationSlug, $session, null, $section);
+    }
+
+    private function correctDaily(Request $request, string $slug, int $sessionId, ?int $schoolId, ?int $sectionId): JsonResponse
+    {
+        $org = $request->attributes->get('organization');
+        $actor = $request->attributes->get('jwt_user');
+        $teacher = $sectionId !== null;
+        abort_unless($slug === 'jabalia' && ($org->slug ?? null) === $slug
+            && ($actor->role ?? null) === ($teacher ? 'teacher' : 'institution') && ($actor->id ?? null), 404);
+        $statuses = ['present', 'absent', 'late', 'excused'];
+        $data = $request->validate([
+            'records' => ['required', 'array', 'min:1', 'max:500'],
+            'records.*' => ['required', 'array:child_id,previous_status,status'],
+            'records.*.child_id' => ['required', 'integer', 'distinct'],
+            'records.*.previous_status' => ['required', Rule::in($statuses)],
+            'records.*.status' => ['required', Rule::in($statuses), 'different:records.*.previous_status'],
+            'close_session' => ['prohibited'],
+        ]);
+        abort_unless(Schema::hasTable('jabalia_attendance_change_events'), 503, 'سجل تدقيق الحضور غير جاهز');
+
+        return DB::transaction(function () use ($data, $teacher, $request, $slug, $org, $actor, $schoolId, $sectionId, $sessionId) {
+            $scope = DB::table('attendance_sessions as roll')->join('sections as s', 's.id', '=', 'roll.section_id')
+                ->join('grades as g', 'g.id', '=', 's.grade_id')->join('academic_years as y', 'y.id', '=', 's.academic_year_id')
+                ->where('roll.id', $sessionId)->whereColumn('g.school_id', 'y.school_id')
+                ->when($teacher, fn ($query) => $query->where('s.id', $sectionId)->where('s.homeroom_teacher_id', $actor->id)->where('y.is_current', true),
+                    fn ($query) => $query->where('g.school_id', $schoolId));
+            $scoped = (clone $scope)->first(['g.school_id']);
+            abort_unless($scoped, 404);
+            // Same lock ordering as standard marks and appointment writes.
+            $school = DB::table('schools')->where('id', $scoped->school_id)->where('organization_id', $org->id)
+                ->where('is_active', true)->lockForUpdate()->first();
+            abort_unless($school, 404);
+            if ($teacher) {
+                $member = DB::table('organization_user')->where('organization_id', $org->id)->where('user_id', $actor->id)
+                    ->where('role', 'teacher')->where('is_active', true)->lockForUpdate()->first();
+                abort_unless($member, 404);
+            } else {
+                abort_unless(JabaliaAttendanceAccess::director($request, $slug, (int) $school->id, true), 404);
+            }
+            $roll = $scope->where('g.school_id', $school->id)->lockForUpdate()->first(['roll.*']);
+            abort_unless($roll, 404);
+            abort_unless(JabaliaAttendanceAccess::correctionDay($roll)
+                && (!$teacher || (string) $roll->attendance_date >= JabaliaAttendanceAccess::firstTeacherDate()), 409, 'هذا السجل غير متاح للتصحيح');
+
+            $changed = [];
+            foreach ($data['records'] as $record) {
+                $existing = DB::table('attendance_records as a')->join('children as c', 'c.id', '=', 'a.child_id')
+                    ->where('a.attendance_session_id', $sessionId)->where('a.child_id', $record['child_id'])
+                    ->where('c.organization_id', $org->id)->whereNotNull('a.marked_at')
+                    ->when($teacher, fn ($q) => $q->whereExists(fn ($enrollment) => $enrollment->selectRaw('1')
+                        ->from('student_enrollments as e')->whereColumn('e.child_id', 'a.child_id')
+                        ->where('e.section_id', $roll->section_id)->where('e.status', 'active')))
+                    ->lockForUpdate()->first(['a.id', 'a.status']);
+                abort_unless($existing, 422, 'لا يمكن تصحيح حالة غير مؤكدة أو غير تابعة لهذا السجل');
+                abort_unless($existing->status === $record['previous_status'], 409, 'تغيّرت حالة طالب. أعد تحميل السجل قبل التصحيح');
+                $changed[] = [$existing->id, $record];
+            }
+            foreach ($changed as [$id, $record]) {
+                DB::table('attendance_records')->where('id', $id)->update([
+                    'status' => $record['status'], 'marked_by' => $actor->id, 'marked_at' => now(), 'updated_at' => now(),
+                ]);
+                DB::table('jabalia_attendance_change_events')->insert([
+                    'organization_id' => $org->id, 'school_id' => $school->id, 'attendance_session_id' => $sessionId,
+                    'child_id' => $record['child_id'], 'previous_status' => $record['previous_status'],
+                    'new_status' => $record['status'], 'actor_id' => $actor->id, 'created_at' => now(),
+                ]);
+            }
+            foreach ($changed as [, $record]) {
+                if ($record['status'] === 'absent') $this->notifyJabaliaConsecutiveAbsence((int) $record['child_id'], $roll);
+            }
+            return response()->json(['message' => 'تم حفظ التصحيح وتسجيله في سجل التدقيق']);
+        }, 3);
     }
 
     /**
