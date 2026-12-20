@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
 
 final class JabaliaTeachingAssignments
 {
-    private static function current(int $organization, int $teacher): Builder
+    public static function current(int $organization, int $teacher): Builder
     {
         $today = CarbonImmutable::today('Asia/Hebron')->toDateString();
 
