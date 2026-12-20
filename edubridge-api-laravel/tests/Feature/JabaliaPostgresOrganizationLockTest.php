@@ -17,30 +17,7 @@ class JabaliaPostgresOrganizationLockTest extends TestCase
         }
         Artisan::call('migrate:fresh', ['--force' => true]);
         $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-20 12:00:00', 'Asia/Hebron'));
-        $org = DB::table('organizations')->insertGetId(['name' => 'Synthetic school', 'slug' => 'jabalia', 'is_active' => true]);
-        $school = DB::table('schools')->insertGetId(['organization_id' => $org, 'name' => 'Synthetic school', 'slug' => 'fixture', 'is_active' => true]);
-        $year = DB::table('academic_years')->insertGetId([
-            'school_id' => $school, 'name' => '2026/27', 'starts_on' => '2026-09-01', 'ends_on' => '2027-06-30', 'is_current' => true,
-        ]);
-        $term = DB::table('academic_terms')->insertGetId([
-            'academic_year_id' => $year, 'name' => 'First term', 'position' => 1, 'starts_on' => '2026-09-01', 'ends_on' => '2027-01-19',
-        ]);
-        $grade = DB::table('grades')->insertGetId(['school_id' => $school, 'name' => 'Fixture grade']);
-        $section = DB::table('sections')->insertGetId(['grade_id' => $grade, 'academic_year_id' => $year, 'name' => 'A']);
-        $subject = DB::table('subjects')->insertGetId(['school_id' => $school, 'name' => 'Fixture subject']);
-        $users = [];
-        foreach (['director' => 'institution', 'regular' => 'teacher', 'substitute' => 'teacher'] as $name => $role) {
-            $users[$name] = DB::table('users')->insertGetId([
-                'name' => 'Fixture '.$name, 'email' => $name.'-fixture@example.test', 'password' => 'unused', 'role' => $role,
-            ]);
-            DB::table('organization_user')->insert([
-                'organization_id' => $org, 'user_id' => $users[$name], 'role' => $role === 'institution' ? 'owner' : 'teacher', 'is_active' => true,
-            ]);
-        }
-        DB::table('school_management_assignments')->insert([
-            'school_id' => $school, 'user_id' => $users['director'], 'role' => 'director', 'starts_at' => now()->subDay(),
-        ]);
-        DB::table('teacher_assignments')->insert(['section_id' => $section, 'subject_id' => $subject, 'teacher_id' => $users['regular']]);
+        [$org, $school, $year, $term, $section, $subject, $users] = $this->lessonWriterFixture();
         $entry = DB::table('timetable_entries')->insertGetId([
             'school_id' => $school, 'academic_year_id' => $year, 'academic_term_id' => $term, 'section_id' => $section,
             'subject_id' => $subject, 'teacher_id' => $users['regular'], 'weekday' => 7, 'period_number' => 1,
@@ -98,6 +75,112 @@ class JabaliaPostgresOrganizationLockTest extends TestCase
         ]);
     }
 
+    public function test_semester_bell_settings_and_lesson_writes_serialize_in_both_orders(): void
+    {
+        if (DB::getDriverName() !== 'pgsql') $this->markTestSkipped('Requires PostgreSQL.');
+        Artisan::call('migrate:fresh', ['--force' => true]);
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-20 12:00:00', 'Asia/Hebron'));
+        [$org, $school, $year, $term, $section, $subject, $users] = $this->lessonWriterFixture();
+        $scope = DB::table('organizations')->find($org);
+        $request = function (array $data) use ($scope, $users) {
+            $request = \Illuminate\Http\Request::create('/', 'POST', $data);
+            $request->attributes->set('organization', $scope);
+            $request->attributes->set('jwt_user', (object) ['id' => $users['director'], 'role' => 'institution']);
+            return $request;
+        };
+        $bell = app(\App\Http\Controllers\JabaliaTimetableSettingsController::class);
+        $timetable = app(\App\Http\Controllers\InstitutionTimetableController::class);
+        $template = $bell::defaults();
+        $first = $template['periods'];
+        $first[0]['starts_at'] = '08:20';
+        $original = ['academic_year_id' => $year, 'academic_term_id' => $term, 'section_id' => $section,
+            'subject_id' => $subject, 'weekday' => 7, 'period_number' => 1, 'starts_at' => '08:30', 'ends_at' => '09:10'];
+        $version = static fn () => \App\Support\JabaliaBellPeriods::version(\App\Support\JabaliaBellPeriods::resolve($school, $term));
+        DB::beginTransaction();
+        $child = null;
+        try {
+            $this->assertSame(200, $bell->updateTerm($request(['periods' => $first, 'version' => $version()]), 'jabalia', $school, $term)->status());
+            $child = $this->waitingLessonWriter('lesson', $org, $school, $term, $users['director'], $original);
+            DB::commit();
+            $this->assertWaitingLessonResult($child, null, 422);
+        } finally {
+            if (DB::transactionLevel() > 0) DB::rollBack();
+            $child?->stop(0.1);
+        }
+        $this->assertSame(0, DB::table('timetable_entries')->count());
+        $second = $first;
+        $second[0]['starts_at'] = '08:10';
+        DB::beginTransaction();
+        $child = null;
+        try {
+            $new = [...$original, 'starts_at' => '08:20'];
+            $this->assertSame(201, $timetable->store($request($new), 'jabalia', $school)->status());
+            $child = $this->waitingLessonWriter('bells', $org, $school, $term, $users['director'], ['periods' => $second, 'version' => $version()]);
+            DB::commit();
+            $this->assertWaitingLessonResult($child, 'semester_bells_saved_slots');
+        } finally {
+            if (DB::transactionLevel() > 0) DB::rollBack();
+            $child?->stop(0.1);
+        }
+        $this->assertSame('08:20', substr(DB::table('timetable_entries')->value('starts_at'), 0, 5));
+        $this->assertSame('08:20', \App\Support\JabaliaBellPeriods::resolve($school, $term)['settings']['periods'][0]['starts_at']);
+        $this->assertSame($template, $bell::forSchool($school));
+    }
+
+    public function test_term_bell_migration_adds_no_settings_or_changes_to_existing_rows(): void
+    {
+        if (DB::getDriverName() !== 'pgsql') $this->markTestSkipped('Requires PostgreSQL.');
+        Artisan::call('migrate:fresh', ['--force' => true]);
+        $path = 'database/migrations/2026_12_20_030000_create_jabalia_term_bell_periods.php';
+        $this->assertSame(0, Artisan::call('migrate:rollback', ['--path' => $path, '--step' => 1, '--force' => true]));
+        [, $school, $year, $term, $section, $subject] = $this->lessonWriterFixture();
+        $settings = \App\Http\Controllers\JabaliaTimetableSettingsController::defaults();
+        DB::table('jabalia_school_timetable_settings')->insert(['school_id' => $school, 'weekdays' => json_encode($settings['weekdays']), 'periods' => json_encode($settings['periods'])]);
+        $id = DB::table('timetable_entries')->insertGetId(['school_id' => $school, 'academic_year_id' => $year,
+            'academic_term_id' => $term, 'section_id' => $section, 'subject_id' => $subject, 'weekday' => 7, 'period_number' => 1,
+            'starts_at' => '08:30', 'ends_at' => '09:10']);
+        DB::table('class_substitutions')->insert(['timetable_entry_id' => $id, 'class_date' => '2026-12-20']);
+        $tables = ['timetable_entries', 'academic_terms', 'class_substitutions', 'jabalia_school_timetable_settings'];
+        $snapshot = static fn () => array_map(fn ($table) => DB::table($table)->orderBy('id')->get()->toArray(), $tables);
+        $before = $snapshot();
+        $this->assertSame(0, Artisan::call('migrate', ['--path' => $path, '--force' => true]));
+        $this->assertEquals($before, $snapshot());
+        $this->assertDatabaseCount('jabalia_term_bell_periods', 0);
+        DB::table('jabalia_term_bell_periods')->insert(['academic_term_id' => $term, 'periods' => json_encode($settings['periods'])]);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Retain saved term bell periods');
+        (require base_path($path))->down();
+    }
+
+    private function lessonWriterFixture(): array
+    {
+        $org = DB::table('organizations')->insertGetId(['name' => 'Synthetic school', 'slug' => 'jabalia', 'is_active' => true]);
+        $school = DB::table('schools')->insertGetId(['organization_id' => $org, 'name' => 'Synthetic school', 'slug' => 'fixture', 'is_active' => true]);
+        $year = DB::table('academic_years')->insertGetId([
+            'school_id' => $school, 'name' => '2026/27', 'starts_on' => '2026-09-01', 'ends_on' => '2027-06-30', 'is_current' => true,
+        ]);
+        $term = DB::table('academic_terms')->insertGetId([
+            'academic_year_id' => $year, 'name' => 'First term', 'position' => 1, 'starts_on' => '2026-09-01', 'ends_on' => '2027-01-19',
+        ]);
+        $grade = DB::table('grades')->insertGetId(['school_id' => $school, 'name' => 'Fixture grade']);
+        $section = DB::table('sections')->insertGetId(['grade_id' => $grade, 'academic_year_id' => $year, 'name' => 'A']);
+        $subject = DB::table('subjects')->insertGetId(['school_id' => $school, 'name' => 'Fixture subject']);
+        $users = [];
+        foreach (['director' => 'institution', 'regular' => 'teacher', 'substitute' => 'teacher'] as $name => $role) {
+            $users[$name] = DB::table('users')->insertGetId([
+                'name' => 'Fixture '.$name, 'email' => $name.'-fixture@example.test', 'password' => 'unused', 'role' => $role,
+            ]);
+            DB::table('organization_user')->insert([
+                'organization_id' => $org, 'user_id' => $users[$name], 'role' => $role === 'institution' ? 'owner' : 'teacher', 'is_active' => true,
+            ]);
+        }
+        DB::table('school_management_assignments')->insert([
+            'school_id' => $school, 'user_id' => $users['director'], 'role' => 'director', 'starts_at' => now()->subDay(),
+        ]);
+        DB::table('teacher_assignments')->insert(['section_id' => $section, 'subject_id' => $subject, 'teacher_id' => $users['regular']]);
+        return [$org, $school, $year, $term, $section, $subject, $users];
+    }
+
     private function waitingLessonWriter(string $action, int $org, int $school, int $entry, int $actor, array $body): \Symfony\Component\Process\Process
     {
         $config = config('database.connections.pgsql');
@@ -115,9 +198,15 @@ class JabaliaPostgresOrganizationLockTest extends TestCase
             $request->attributes->set('jwt_user', (object) ['id' => $actor, 'role' => 'institution']);
             echo 'pid='.$db->selectOne('select pg_backend_pid() as id')->id.PHP_EOL;
             fflush(STDOUT);
-            $response = $action === 'edit'
-                ? $app->make(App\Http\Controllers\InstitutionTimetableController::class)->update($request, 'jabalia', $school, $entry)
-                : $app->make(App\Http\Controllers\InstitutionSubstitutionController::class)->assign($request, 'jabalia', $school, $entry);
+            $timetable = $app->make(App\Http\Controllers\InstitutionTimetableController::class);
+            $response = match ($action) {
+                'edit' => $timetable->update($request, 'jabalia', $school, $entry),
+                'lesson' => $timetable->store($request, 'jabalia', $school),
+                'bells' => $app->make(App\Http\Controllers\JabaliaTimetableSettingsController::class)
+                    ->updateTerm($request, 'jabalia', $school, $entry),
+                default => $app->make(App\Http\Controllers\InstitutionSubstitutionController::class)
+                    ->assign($request, 'jabalia', $school, $entry),
+            };
             echo json_encode(['status' => $response->status(), 'code' => $response->getData(true)['code'] ?? null], JSON_THROW_ON_ERROR).PHP_EOL;
             PHP;
         $process = new \Symfony\Component\Process\Process([PHP_BINARY, '-r', $worker, json_encode([
@@ -145,11 +234,11 @@ class JabaliaPostgresOrganizationLockTest extends TestCase
         }
     }
 
-    private function assertWaitingLessonResult(\Symfony\Component\Process\Process $process, string $code): void
+    private function assertWaitingLessonResult(\Symfony\Component\Process\Process $process, ?string $code, int $status = 409): void
     {
         $this->assertSame(0, $process->wait(), $process->getErrorOutput());
         $lines = explode("\n", trim($process->getOutput()));
-        $this->assertSame(['status' => 409, 'code' => $code], json_decode(end($lines), true, flags: JSON_THROW_ON_ERROR));
+        $this->assertSame(['status' => $status, 'code' => $code], json_decode(end($lines), true, flags: JSON_THROW_ON_ERROR));
     }
 
     public function test_semester_migration_preserves_legacy_slots_and_substitution_links(): void
