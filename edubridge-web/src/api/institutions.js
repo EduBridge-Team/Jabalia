@@ -187,7 +187,8 @@ export function fetchInstitutionAttendanceReport(slug, schoolId, filters = {}) {
 
 export function createInstitutionTimetableEntry(slug, schoolId, payload) {
   return request(schoolPath(slug, schoolId, '/timetable'), {
-    method: 'POST', body: JSON.stringify(payload),
+    method: 'POST',
+    includeErrorDetails: true, body: JSON.stringify(payload),
   })
 }
 
