@@ -318,3 +318,6 @@
 }
 
 .jabalia-fixed-choice span { color: var(--muted, #51627a); }
+
+.institution-school-form.jabalia-attendance-controls { align-items: end; margin-block-end: .75rem; }
+.institution-school-form.jabalia-attendance-controls > button { justify-self: start; }
