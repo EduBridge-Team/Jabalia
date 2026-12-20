@@ -274,6 +274,8 @@ try {
     const earlierLesson = { ...lessons[0], id: 9901, academic_term_id: 8410, subject_name: 'حصة الفصل الأول فقط' }
     const legacyLesson = { ...lessons[0], id: 9902, academic_term_id: null, subject_name: 'حصة قديمة بلا فصل' }
     const schoolPath = '/api/institutions/jabalia/schools/8301'
+    const schoolBells = { weekdays: [7, 1, 2, 3, 4], periods: [{ starts_at: '08:00', ends_at: '08:40' }, { starts_at: '08:40', ends_at: '09:20' }] }
+    const secondTermBells = { ...schoolBells, periods: [...schoolBells.periods, { starts_at: '09:20', ends_at: '10:00' }] }
     const fixtures = {
       '/api/institutions/my-organization': { organization: { id: 8201, slug: 'jabalia', name: 'مؤسسة اختبار', settings: {} } },
       '/api/institutions/jabalia/schools': { schools: [{ id: 8301, name: 'مدرسة اختبار' }] },
@@ -288,7 +290,9 @@ try {
       },
       [`${schoolPath}/participants`]: { teachers: [{ id: 8304, name: 'المعلم الاصطناعي' }], teacher_assignments: [] },
       [`${schoolPath}/timetable`]: { today: '2027-02-01', timetable: [earlierLesson, legacyLesson, ...lessons] },
-      [`${schoolPath}/timetable-settings`]: { weekdays: [7, 1, 2, 3, 4], periods: [{ starts_at: '08:00', ends_at: '08:40' }, { starts_at: '08:40', ends_at: '09:20' }] },
+      [`${schoolPath}/timetable-settings`]: schoolBells,
+      [`${schoolPath}/timetable-settings/terms/8410`]: { term_id: 8410, settings: schoolBells, source: 'school', can_edit: false, version: 'a'.repeat(64) },
+      [`${schoolPath}/timetable-settings/terms/8411`]: { term_id: 8411, settings: secondTermBells, source: 'semester', can_edit: true, version: 'b'.repeat(64) },
       [`${schoolPath}/subject-quotas`]: { quotas: [] },
     }
     const writes = []
@@ -309,11 +313,17 @@ try {
       await days.last().waitFor()
       const term = page.getByLabel('الفصل الدراسي', { exact: true })
       assert.equal(await term.inputValue(), '8411')
+      const bells = page.getByRole('region', { name: 'أوقات الدوام', exact: true })
+      await bells.getByText('أوقات محفوظة لهذا الفصل فقط.').waitFor()
+      const coverage = page.getByRole('region', { name: 'تغطية الجدول والنصاب الأسبوعي' })
+      assert.equal(await coverage.getByText('15', { exact: true }).first().innerText(), '15')
       await term.scrollIntoViewIfNeeded()
       await page.screenshot({ path: `${artifacts}/jabalia-semester-selector-1101.png` })
       await term.selectOption('8410')
       const saved = page.locator('.institution-timetable-cards').first()
       await saved.getByText(/حصة الفصل الأول فقط/).waitFor()
+      await bells.getByText('هذه الإعدادات للقراءة فقط.').waitFor()
+      assert.equal(await bells.getByRole('button', { name: 'حفظ أوقات هذا الفصل' }).count(), 0)
       assert.equal(await saved.getByText(/حصة قديمة بلا فصل/).count(), 0)
       await term.selectOption('')
       await saved.getByText(/حصة قديمة بلا فصل/).waitFor()
@@ -358,6 +368,8 @@ try {
       const addForm = page.locator('form').filter({ has: addButton })
       assert.match(await addForm.locator('.jabalia-fixed-choice').innerText(), /الصف السابع/)
       await addForm.getByLabel('المادة', { exact: true }).selectOption(String(subject.id))
+      await bells.getByText('أوقات محفوظة لهذا الفصل فقط.').waitFor()
+      assert.equal(await addForm.getByRole('spinbutton', { name: 'رقم الحصة' }).getAttribute('max'), '3')
       await addButton.click()
       await saved.getByText(/حصة الفصل الثاني الجديدة/).waitFor()
       assert.equal(writes[0].section_id, sectionId)
