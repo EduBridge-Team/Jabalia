@@ -22,7 +22,13 @@ class InstitutionInternalTeacherTest extends TestCase
         });
         Schema::create('schools', function (Blueprint $t) {
             $t->id(); $t->string('internal_domain')->nullable()->unique();
+            $t->unsignedBigInteger('organization_id')->nullable();
+            $t->boolean('is_active')->default(true);
             $t->timestamp('internal_domain_confirmed_at')->nullable();
+        });
+        Schema::create('school_management_assignments', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('user_id');
+            $t->string('role'); $t->timestamp('starts_at'); $t->timestamp('ends_at')->nullable();
         });
         Schema::create('users', function (Blueprint $t) {
             $t->id(); $t->string('name'); $t->string('email')->unique();
@@ -60,7 +66,7 @@ class InstitutionInternalTeacherTest extends TestCase
     protected function tearDown(): void
     {
         foreach (['institution_internal_account_events', 'institution_internal_identities',
-            'organization_user', 'users', 'schools', 'organizations'] as $table) {
+            'organization_user', 'users', 'school_management_assignments', 'schools', 'organizations'] as $table) {
             Schema::dropIfExists($table);
         }
         parent::tearDown();
@@ -96,6 +102,40 @@ class InstitutionInternalTeacherTest extends TestCase
         $this->assertSame(409, $this->invoke('store', [
             'name' => 'Duplicate', 'username' => 'teacher01',
         ])->status());
+    }
+
+    public function test_only_an_appointed_director_can_export_new_generated_credentials(): void
+    {
+        $make = fn (string $username) => $this->invoke('store', ['name' => 'Synthetic Teacher', 'username' => $username]);
+        $this->assertFalse($make('not-appointed')->getData(true)['credential_export_allowed']);
+        DB::table('schools')->insert([
+            ['id' => 1, 'organization_id' => 1],
+            ['id' => 2, 'organization_id' => 2],
+        ]);
+        $id = DB::table('school_management_assignments')->insertGetId([
+            'school_id' => 2, 'user_id' => 10, 'role' => 'director', 'starts_at' => now()->subDay(),
+        ]);
+        $this->assertFalse($make('wrong-school')->getData(true)['credential_export_allowed']);
+        DB::table('school_management_assignments')->where('id', $id)->update(['school_id' => 1, 'starts_at' => now()->addDay()]);
+        $this->assertFalse($make('future-appointment')->getData(true)['credential_export_allowed']);
+        DB::table('school_management_assignments')->where('id', $id)->update(['starts_at' => now()->subMinute()]);
+        $single = $make('single-download');
+        $this->assertTrue($single->getData(true)['credential_export_allowed']);
+        $this->assertStringContainsString('no-store', $single->headers->get('Cache-Control'));
+        $manual = $this->invoke('store', ['name' => 'Synthetic Teacher', 'username' => 'manual-password', 'password' => 'fixture-only-string']);
+        $this->assertFalse($manual->getData(true)['credential_export_allowed']);
+        $this->assertArrayNotHasKey('temporary_password', $manual->getData(true)['accounts'][0]);
+        $bulk = $this->invoke('bulk', ['accounts' => [
+            ['name' => 'Synthetic 2', 'username' => 'bulk-download-2'],
+            ['name' => 'Synthetic 3', 'username' => 'bulk-download-3'],
+        ]]);
+        $this->assertTrue($bulk->getData(true)['credential_export_allowed']);
+        $this->assertCount(2, $bulk->getData(true)['accounts']);
+        $directory = $this->invoke('index')->getData(true);
+        $this->assertArrayNotHasKey('credential_export_allowed', $directory);
+        $this->assertArrayNotHasKey('temporary_password', $directory['identities'][0]);
+        DB::table('school_management_assignments')->where('id', $id)->update(['ends_at' => now()]);
+        $this->assertFalse($make('revoked-appointment')->getData(true)['credential_export_allowed']);
     }
 
     public function test_bulk_is_atomic_and_duplicate_rows_are_rejected(): void
