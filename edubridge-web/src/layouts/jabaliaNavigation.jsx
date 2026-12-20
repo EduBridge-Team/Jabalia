@@ -53,6 +53,7 @@ const DIRECTOR_NAV = [
     Icon: ClipboardCheck,
     items: [
       { key: 'attendance', label: 'الحضور والغياب', Icon: ClipboardCheck, to: '/institution/attendance' },
+      { key: 'director-behavior', label: 'التقارير السلوكية', Icon: FileText, to: '/institution/behavior-reports' },
       { key: 'reports', label: 'التقارير والإحصائيات', Icon: BarChart3, to: '/institution/reports' },
     ],
   },
@@ -92,6 +93,7 @@ const TEACHER_NAV = [
     title: 'المتابعة',
     Icon: FileText,
     items: [
+      { key: 'teacher-behavior', label: 'تقرير سلوكي', Icon: FileText, to: '/teacher/behavior-reports' },
       { key: 'weekly-reports', label: 'التقارير الأسبوعية', Icon: BarChart3, to: '/weekly-reports' },
       { key: 'case-discussions', label: 'دراسات الحالة', Icon: Stethoscope, to: '/case-discussions' },
     ],
