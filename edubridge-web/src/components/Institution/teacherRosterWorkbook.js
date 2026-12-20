@@ -7,7 +7,11 @@ const MAX_UNCOMPRESSED = 4 * 1024 * 1024
 const MAX_PARTS = 64
 
 // Bound both the compressed input and actual inflated output before the workbook reader sees it.
-export async function readTeacherWorkbook(file) {
+export function readTeacherWorkbook(file) {
+  return readRosterWorkbook(file)
+}
+
+export async function readRosterWorkbook(file, { student = false } = {}) {
   if (!file.size || file.size > MAX_WORKBOOK_BYTES) throw new Error('حجم ملف Excel يجب ألا يتجاوز 512 كيلوبايت')
   const data = new Uint8Array(await file.arrayBuffer())
   const parts = Object.create(null)
@@ -35,11 +39,11 @@ export async function readTeacherWorkbook(file) {
         throw new Error('استخدم الصفوف من 1 إلى 101 فقط')
       }
     }
-    if (xml.getElementsByTagNameNS('*', 'row').length > MAX_TEACHERS + 1) throw new Error('الحد الأقصى 100 معلم')
+    if (xml.getElementsByTagNameNS('*', 'row').length > MAX_TEACHERS + 1) throw new Error(student ? 'الحد الأقصى 100 طالب' : 'الحد الأقصى 100 معلم')
     for (const cell of xml.getElementsByTagNameNS('*', 'c')) {
       if (++cells > 16 * (MAX_TEACHERS + 1)) throw new Error('الجدول أكبر من الحد المسموح')
       const ref = cell.getAttribute('r')
-      if (ref && (!/^[A-P][1-9][0-9]{0,2}$/.test(ref) || Number(ref.slice(1)) > MAX_TEACHERS + 1)) {
+      if ((student && !ref) || (ref && (!(student ? /^[AB][1-9][0-9]{0,2}$/ : /^[A-P][1-9][0-9]{0,2}$/).test(ref) || Number(ref.slice(1)) > MAX_TEACHERS + 1))) {
         throw new Error('استخدم العمودين A وB والصفوف من 1 إلى 101 فقط')
       }
     }
@@ -47,7 +51,7 @@ export async function readTeacherWorkbook(file) {
   const unzip = new Unzip(entry => {
     const name = entry.name
     if (started.size >= MAX_PARTS || started.has(name) || name.length > 200 ||
-        !/^[A-Za-z0-9_.\-\[\]/]+$/.test(name) || name.startsWith('/') ||
+        !/^[A-Za-z0-9_.\-[\]/]+$/.test(name) || name.startsWith('/') ||
         name.split('/').some(segment => segment === '..' || segment === '.')) throw new Error('ملف Excel غير صالح')
     started.add(name)
     if (entry.originalSize > MAX_UNCOMPRESSED - bytes) throw new Error('حجم محتوى ملف Excel أكبر من الحد المسموح')

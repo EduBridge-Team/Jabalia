@@ -321,3 +321,9 @@
 
 .institution-school-form.jabalia-attendance-controls { align-items: end; margin-block-end: .75rem; }
 .institution-school-form.jabalia-attendance-controls > button { justify-self: start; }
+
+.jabalia-student-roster .institution-school-form { align-items: end; }
+.jabalia-student-roster .institution-school-form button { justify-self: start; }
+.jabalia-student-roster .institution-school-form label { min-width: 0; }
+.jabalia-student-roster input[type="file"] { min-width: 0; max-width: 100%; }
+.jabalia-student-roster-results { display: grid; gap: .45rem; padding-inline-start: 1.3rem; }

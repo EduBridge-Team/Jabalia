@@ -1,3 +1,4 @@
+import JabaliaStudentRosterPanel from '../../components/Institution/JabaliaStudentRosterPanel'
 import JabaliaSectionChoice from '../../components/Institution/JabaliaSectionChoice'
 import JabaliaSchoolChoice from '../../components/Institution/JabaliaSchoolChoice'
 import { choiceId, jabaliaSchoolOptions, sectionChoiceLabel } from '../../components/Institution/jabaliaChoices'
@@ -167,6 +168,9 @@ export default function InstitutionStudentsPage() {
   const students = participants?.students || []
   const sections = academic?.sections || []
   const selectedSection = slug === 'jabalia' ? choiceId(sections, sectionId) : sectionId
+  const currentYears = (academic?.academic_years || []).filter(year => year.is_current === true || year.is_current === 1)
+  const rosterYear = currentYears.length === 1 ? currentYears[0] : null
+  const rosterSections = sections.filter(section => String(section.academic_year_id) === String(rosterYear?.id))
   const enrollments = participants?.student_enrollments || []
   return <div className="role-page role-institution institution-operations-page" dir="rtl">
     <main className="container container-wide role-dashboard institution-dashboard-v2">
@@ -193,6 +197,7 @@ export default function InstitutionStudentsPage() {
             <span>التسجيلات النشطة في المدرسة: <b>{enrollments.length}</b></span>
             <span>الشعب: <b>{sections.length}</b></span>
           </div>
+          {slug === 'jabalia' && <JabaliaStudentRosterPanel key={`${schoolId}:${rosterYear?.id ?? ''}`} schoolId={schoolId} year={rosterYear} sections={rosterSections} onApproved={refreshRecords} />}
           <h3>تسجيل طالب في شعبة</h3>
           {students.length === 0 && <div className="state">لا توجد ملفات طلاب مرتبطة بالمؤسسة بعد. لا يمكن تسجيل طالب قبل توفر ملفه.</div>}
           {sections.length === 0 && <div className="state">أضف الشعب من <Link to={slug === 'jabalia' ? '/institution/settings' : '/institution/schools'}>{slug === 'jabalia' ? 'إعدادات المدرسة' : 'إدارة المدارس'}</Link> قبل تسجيل الطلاب.</div>}
