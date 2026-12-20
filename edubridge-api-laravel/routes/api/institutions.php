@@ -94,6 +94,7 @@ Route::prefix('/institutions/{organizationSlug}')
             ->whereNumber(['school', 'submission'])->middleware('throttle:20,1');
         Route::get('/behavior-reports', [JabaliaBehaviorReportController::class, 'review'])
             ->middleware('throttle:60,1');
+        Route::get('/marks-reports', [\App\Http\Controllers\JabaliaGradebookController::class, 'directorReview'])->middleware('throttle:60,1');
         Route::get('/schools/{school}/homeroom-appointments', [\App\Http\Controllers\JabaliaHomeroomAppointmentController::class, 'index'])
             ->whereNumber('school')->middleware('throttle:60,1');
         Route::put('/schools/{school}/homeroom-appointments/{section}', [\App\Http\Controllers\JabaliaHomeroomAppointmentController::class, 'update'])
@@ -206,11 +207,23 @@ Route::prefix('/institutions/{organizationSlug}/my-behavior-reports')
         Route::post('/', [JabaliaBehaviorReportController::class, 'submit'])->middleware('throttle:20,1');
     });
 
+Route::prefix('/institutions/{organizationSlug}/my-gradebook')
+    ->where(['organizationSlug' => '[a-z0-9][a-z0-9-]{1,79}'])
+    ->middleware('organization.member:teacher')
+    ->group(function () {
+        Route::get('/options', [\App\Http\Controllers\JabaliaGradebookController::class, 'options'])->middleware('throttle:60,1');
+        Route::get('/{section}/{subject}/{term}', [\App\Http\Controllers\JabaliaGradebookController::class, 'teacherRoster'])
+            ->whereNumber(['section', 'subject', 'term'])->middleware('throttle:60,1');
+        Route::put('/{section}/{subject}/{term}', [\App\Http\Controllers\JabaliaGradebookController::class, 'save'])
+            ->whereNumber(['section', 'subject', 'term'])->middleware('throttle:20,1');
+    });
+
 Route::prefix('/institutions/{organizationSlug}/homeroom')
     ->where(['organizationSlug' => '[a-z0-9][a-z0-9-]{1,79}'])
     ->middleware('organization.member:teacher')
     ->group(function () {
         Route::get('/sections', [\App\Http\Controllers\JabaliaHomeroomAttendanceController::class, 'sections']);
+        Route::get('/marks-reports', [\App\Http\Controllers\JabaliaGradebookController::class, 'homeroomReview'])->middleware('throttle:60,1');
         Route::get('/sections/{section}/attendance', [\App\Http\Controllers\JabaliaHomeroomAttendanceController::class, 'show'])
             ->whereNumber('section');
         Route::post('/sections/{section}/attendance', [\App\Http\Controllers\JabaliaHomeroomAttendanceController::class, 'start'])

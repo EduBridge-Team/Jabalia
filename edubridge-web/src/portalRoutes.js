@@ -26,7 +26,7 @@ export function isPortalPathForRole(pathname, role) {
     return role === 'institution'
   }
 
-  if (pathname === '/teacher/timetable' || pathname === '/teacher/teaching-submissions' || pathname === '/teacher/behavior-reports') return role === 'teacher'
+  if (pathname === '/teacher/timetable' || pathname === '/teacher/teaching-submissions' || pathname === '/teacher/behavior-reports' || pathname === '/teacher/gradebook' || pathname === '/teacher/homeroom-marks') return role === 'teacher'
 
   if (pathname.startsWith('/children')) {
     if (pathname === '/children/new') return role === 'parent'

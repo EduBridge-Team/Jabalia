@@ -46,6 +46,7 @@ const InstitutionAcademicPage = lazy(() => import('./pages/Dashboards/Institutio
 const TeacherTimetablePage = lazy(() => import('./pages/Dashboards/Teacher/TeacherTimetablePage'))
 const TeacherTeachingSubmissionsPage = lazy(() => import('./pages/Dashboards/Teacher/TeacherTeachingSubmissionsPage'))
 const InstitutionTeachingSubmissionsPage = lazy(() => import('./pages/Dashboards/InstitutionTeachingSubmissionsPage'))
+const JabaliaGradebookPage = lazy(() => import('./pages/Dashboards/JabaliaGradebookPage'))
 const TeacherBehaviorReportsPage = lazy(() => import('./pages/Dashboards/Teacher/TeacherBehaviorReportsPage'))
 const InstitutionBehaviorReportsPage = lazy(() => import('./pages/Dashboards/InstitutionBehaviorReportsPage'))
 const InstitutionTeachersPage = lazy(() => import('./pages/Dashboards/InstitutionTeachersPage'))
@@ -150,6 +151,8 @@ export default function AppRoutes() {
           <Route path="/teacher/invitation" element={<TeacherInvitationPage />} />
           <Route path="/teacher" element={<RolePage roles={['teacher']}><TeacherDashboard /></RolePage>} />
           <Route path="/teacher/teaching-submissions" element={<RolePage roles={['teacher']}><TeacherTeachingSubmissionsPage /></RolePage>} />
+          <Route path="/teacher/gradebook" element={<RolePage roles={['teacher']}><JabaliaGradebookPage mode="teacher" /></RolePage>} />
+          <Route path="/teacher/homeroom-marks" element={<RolePage roles={['teacher']}><JabaliaGradebookPage mode="homeroom" /></RolePage>} />
           <Route path="/teacher/behavior-reports" element={<RolePage roles={['teacher']}><TeacherBehaviorReportsPage /></RolePage>} />
           <Route path="/teacher/timetable" element={<JabaliaFeatureGuard feature="teacher-timetable"><RolePage roles={['teacher']}><TeacherTimetablePage /></RolePage></JabaliaFeatureGuard>} />
           <Route path="/specialist" element={<RolePage roles={['specialist']}><SpecialistDashboard /></RolePage>} />
@@ -158,6 +161,7 @@ export default function AppRoutes() {
           <Route path="/institution/schools" element={<JabaliaFeatureGuard feature="schools"><RolePage roles={['institution']}><InstitutionSchoolsPage /></RolePage></JabaliaFeatureGuard>} />
           <Route path="/institution/academic" element={<RolePage roles={['institution']}><InstitutionAcademicPage /></RolePage>} />
           <Route path="/institution/settings" element={<RolePage roles={['institution']}><InstitutionAcademicPage settings /></RolePage>} />
+          <Route path="/institution/marks" element={<RolePage roles={['institution']}><JabaliaGradebookPage mode="director" /></RolePage>} />
           <Route path="/institution/behavior-reports" element={<RolePage roles={['institution']}><InstitutionBehaviorReportsPage /></RolePage>} />
           <Route path="/institution/reports" element={<RolePage roles={['institution']}><InstitutionReportsPage /></RolePage>} />
           <Route path="/institution/substitutions" element={<RolePage roles={['institution']}><InstitutionSubstitutionsPage /></RolePage>} />
