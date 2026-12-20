@@ -2,14 +2,14 @@
  * Read-only schedule coverage. Never invent subject quotas or allocate unnamed
  * slots; the association must authorize the remaining 13 default periods.
  */
-export function computeJabaliaTimetableCoverage(settings, academic, quotas = [], entries = []) {
+export function computeJabaliaTimetableCoverage(settings, academic, quotas = [], entries = [], yearId = null) {
   if (!settings || !academic) return { capacity: 0, rows: [] }
   const weekdays = new Set((settings.weekdays || []).map(Number))
   const periodCount = (settings.periods || []).length
   const capacity = weekdays.size * periodCount
   const activeYears = new Set(
     (academic.academic_years || [])
-      .filter((year) => year.is_current === true || year.is_current === 1)
+      .filter((year) => yearId !== null ? String(year.id) === String(yearId) : year.is_current === true || year.is_current === 1)
       .map((year) => String(year.id)),
   )
   const subjectLabels = new Map(

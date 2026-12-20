@@ -17,6 +17,10 @@ export default function InstitutionWeeklyGrid({ entries, days, sectionId, period
               <small>{entry.teacher_name || 'دون معلم'}</small>
               {entry.intentional_teacher_overlap && <span className="institution-overlap-badge">تداخل مؤكد</span>}
               {entry.room ? <small>، الغرفة: {entry.room}</small> : null}
+              {entry.starts_at && entry.ends_at && (
+                periods[row.period - 1]?.starts_at !== String(entry.starts_at).slice(0, 5)
+                || periods[row.period - 1]?.ends_at !== String(entry.ends_at).slice(0, 5)
+              ) ? <small dir="ltr">{String(entry.starts_at).slice(0, 5)}–{String(entry.ends_at).slice(0, 5)}</small> : null}
             </div>)}
         </td>)}
       </tr>)}</tbody>
