@@ -1,5 +1,8 @@
+import JabaliaSectionChoice from '../../components/Institution/JabaliaSectionChoice'
+import JabaliaSchoolChoice from '../../components/Institution/JabaliaSchoolChoice'
+import { choiceId, jabaliaSchoolOptions } from '../../components/Institution/jabaliaChoices'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   fetchInstitutionSchools, fetchInstitutionAcademicOverview, fetchInstitutionParticipants,
   fetchInstitutionTimetable, createInstitutionTimetableEntry, deleteInstitutionTimetableEntry,
@@ -26,6 +29,7 @@ export default function InstitutionTimetablePage() {
   const requestedSection = searchParams.get('section') || ''
   const requestedSubject = searchParams.get('subject') || ''
   const [schools, setSchools] = useState([])
+  const [schoolsLoaded, setSchoolsLoaded] = useState(false)
   const [schoolId, setSchoolId] = useState('')
   const [academic, setAcademic] = useState(null)
   const [participants, setParticipants] = useState(null)
@@ -49,9 +53,16 @@ export default function InstitutionTimetablePage() {
 
   useEffect(() => {
     if (!slug) return
+    if (slug === 'jabalia' && requestedSchool) { setSchoolId(''); setAcademic(null) }
     let active = true
     fetchInstitutionSchools(slug).then(({ schools: data = [] }) => {
-      if (active) { setSchools(data); setSchoolId((current) => current || (data.some((school) => String(school.id) === requestedSchool) ? requestedSchool : String(data[0]?.id || ''))) }
+      if (!active) return
+      const list = slug === 'jabalia' ? jabaliaSchoolOptions(data) : data
+      setSchools(list); setSchoolsLoaded(true)
+      if (slug === 'jabalia') {
+        setSchoolId((current) => choiceId(list, requestedSchool || current))
+        setError(requestedSchool && !choiceId(list, requestedSchool) ? 'المدرسة المحددة في الرابط غير متاحة.' : '')
+      } else setSchoolId((current) => current || (list.some((school) => String(school.id) === requestedSchool) ? requestedSchool : String(list[0]?.id || '')))
     }).catch((err) => { if (active) setError(err.message) })
     return () => { active = false }
   }, [slug, requestedSchool])
@@ -73,13 +84,15 @@ export default function InstitutionTimetablePage() {
       const failures = results.map((result, index) => result.status === 'rejected' ? ['الهيكل الأكاديمي', 'المعلمون', 'الحصص المحفوظة', 'إعدادات الدوام', 'الحصص الأسبوعية'][index] : null).filter(Boolean)
       if (!active) return
       setAcademic(a); setParticipants(p); setEntries(t?.timetable || []); setTimetableSettings(settings); setSubjectQuotas(quotas?.quotas || [])
-      const year = (a?.academic_years || []).find((y) => y.is_current) || a?.academic_years?.[0]
+      const linkedSection = requestedSection && (a?.sections || []).find((section) => String(section.id) === requestedSection)
+      const year = (slug === 'jabalia' && linkedSection && (a?.academic_years || []).find((y) => String(y.id) === String(linkedSection.academic_year_id))) || (a?.academic_years || []).find((y) => y.is_current) || a?.academic_years?.[0]
+      setQuotaForm({ section_id: '', subject_id: '', weekly_periods: '' })
       setToday(t?.today || ''); setTermId(defaultTimetableTerm(a?.academic_terms || [], t?.timetable || [], year?.id, t?.today))
       setForm({ ...EMPTY, academic_year_id: String(year?.id || ''), weekday: String(settings?.weekdays?.[0] ?? 7) })
       setFilterTeacher(requestedTeacher && (p?.teachers || []).some((teacher) => String(teacher.id) === requestedTeacher) ? requestedTeacher : '')
       setFilterSection(requestedSection && (a?.sections || []).some((section) => String(section.id) === requestedSection) ? requestedSection : '')
       setFilterSubject(requestedSubject && (a?.subjects || []).some((subject) => String(subject.id) === requestedSubject) ? requestedSubject : '')
-      setError(failures.length ? `تعذر تحميل: ${failures.join('، ')}. باقي البيانات المتاحة معروضة. حاول تحديث الصفحة.` : '')
+      setError(slug === 'jabalia' && requestedSection && !linkedSection && a ? 'الصف المحدد في الرابط غير متاح.' : failures.length ? `تعذر تحميل: ${failures.join('، ')}. باقي البيانات المتاحة معروضة. حاول تحديث الصفحة.` : '')
     }).catch((err) => { if (active) setError(err.message) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
@@ -100,12 +113,12 @@ export default function InstitutionTimetablePage() {
 
   async function add(e) {
     e.preventDefault()
-    if (busy || overlapWarning || !canAdd) return
+    if (busy || loading || !schoolId || overlapWarning || !canAdd || !selectedSection || !form.subject_id) return
     const conflict = scopedEntries.find((entry) =>
       String(entry.academic_year_id) === form.academic_year_id &&
       Number(entry.weekday) === Number(form.weekday) &&
       Number(entry.period_number) === Number(form.period_number) &&
-      (String(entry.section_id) === form.section_id ||
+      (String(entry.section_id) === selectedSection ||
         (slug !== 'jabalia' && form.teacher_id && String(entry.teacher_id) === form.teacher_id) ||
         (form.room.trim() && entry.room?.trim() === form.room.trim())))
     if (conflict) {
@@ -116,7 +129,7 @@ export default function InstitutionTimetablePage() {
     return saveLesson({
       academic_year_id: Number(form.academic_year_id),
       ...(slug === 'jabalia' && termId ? { academic_term_id: Number(termId) } : {}),
-      section_id: Number(form.section_id),
+      section_id: Number(selectedSection),
       subject_id: Number(form.subject_id),
       teacher_id: form.teacher_id ? Number(form.teacher_id) : null,
       weekday: Number(form.weekday),
@@ -176,12 +189,12 @@ export default function InstitutionTimetablePage() {
 
   async function saveSubjectQuota(event) {
     event.preventDefault()
-    if (busy) return
+    if (busy || !quotaSection || !quotaForm.subject_id) return
     setBusy(true); setError(''); setMessage('')
     try {
       const result = await saveQuotaWithRefresh(
         () => updateJabaliaSubjectQuota(slug, schoolId, {
-          section_id: Number(quotaForm.section_id),
+          section_id: Number(quotaSection),
           subject_id: Number(quotaForm.subject_id),
           weekly_periods: Number(quotaForm.weekly_periods),
         }),
@@ -193,6 +206,13 @@ export default function InstitutionTimetablePage() {
         : 'تم حفظ الحصص الأسبوعية على الخادم، لكن تعذر تحديث القائمة. راجع القيمة من الخادم قبل إعادة الحفظ.')
     } catch (err) { setError(err.message) }
     finally { setBusy(false) }
+  }
+
+  const changeSchool = (event) => {
+    if (busy) return
+    setAcademic(null); setSchoolId(event.target.value); setOverlapWarning(null)
+    setFilterYear(''); setFilterSection(''); setFilterTeacher(''); setFilterSubject(''); setFilterDay('')
+    setMessage(''); setError('')
   }
 
   if (contextLoading) return <main className="container">جارِ تحميل المؤسسة…</main>
@@ -209,11 +229,14 @@ export default function InstitutionTimetablePage() {
     setFilterSection(''); setMessage(''); setError('')
   }
   const sections = (academic?.sections || []).filter((s) => !form.academic_year_id || String(s.academic_year_id) === form.academic_year_id)
+  const selectedSection = slug === 'jabalia' ? choiceId(sections, form.section_id) : form.section_id
+  const quotaSections = academic?.sections || []
+  const quotaSection = choiceId(quotaSections, quotaForm.section_id)
   const subjects = academic?.subjects || []
   const teachers = participants?.teachers || []
   const assignments = participants?.teacher_assignments || []
-  const eligibleTeachers = teachers.filter((teacher) => !form.section_id || !form.subject_id || assignments.some((assignment) =>
-    String(assignment.teacher_id) === String(teacher.id) && String(assignment.section_id) === form.section_id && String(assignment.subject_id) === form.subject_id))
+  const eligibleTeachers = teachers.filter((teacher) => !selectedSection || !form.subject_id || assignments.some((assignment) =>
+    String(assignment.teacher_id) === String(teacher.id) && String(assignment.section_id) === selectedSection && String(assignment.subject_id) === form.subject_id))
   const subjectCodes = Object.fromEntries(subjects.map((subject) => [String(subject.id), subject.code]))
   const resetFilters = () => {
     setFilterYear(''); setFilterSection(''); setFilterTeacher(''); setFilterSubject(''); setFilterDay('')
@@ -248,11 +271,11 @@ export default function InstitutionTimetablePage() {
         <p>توزيع المواد والمعلمين على الشعب، مع كشف التعارض في اليوم والحصة والغرفة.</p>
       </div></section>
       <section className="institution-panel">
-        <h2>اختر المدرسة</h2>
-        <select aria-label="المدرسة" disabled={busy} value={schoolId} onChange={(e) => { setSchoolId(e.target.value); setAcademic(null); setFilterYear(''); setFilterSection(''); setFilterTeacher(''); setFilterSubject(''); setFilterDay(''); setMessage('') }}>
+        <h2>{slug === 'jabalia' ? 'المدرسة' : 'اختر المدرسة'}</h2>
+        {slug === 'jabalia' ? <JabaliaSchoolChoice schools={schools} loaded={schoolsLoaded} value={schoolId} onChange={changeSchool} disabled={busy} /> : <select aria-label="المدرسة" disabled={busy} value={schoolId} onChange={changeSchool}>
           <option value="">اختر المدرسة</option>
           {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+        </select>}
         {error && <div className="state error" role="alert">{error}</div>}
         {message && <div className="state success" role="status">{message}</div>}
         {loading && <div className="state">جارِ تحميل الجدول…</div>}
@@ -321,12 +344,12 @@ export default function InstitutionTimetablePage() {
           <h2>عدد الحصص الأسبوعية للمواد</h2>
           <p>تحدد الإدارة العدد لكل مادة وشعبة. الأوقات غير المحددة لا توزع تلقائيًا.</p>
           <form className="institution-school-form" onSubmit={saveSubjectQuota}>
-            <label>الشعبة
+            {slug === 'jabalia' ? <JabaliaSectionChoice rows={quotaSections} value={quotaForm.section_id} onChange={(event) => setQuotaForm((old) => ({ ...old, section_id: event.target.value }))} required showYear /> : <label>الشعبة
               <select required value={quotaForm.section_id} onChange={(e) => setQuotaForm((old) => ({...old, section_id:e.target.value}))}>
                 <option value="">اختر الشعبة</option>
                 {(academic?.sections || []).map((item) => <option key={item.id} value={item.id}>{item.grade_name} — {item.name}</option>)}
               </select>
-            </label>
+            </label>}
             <label>المادة
               <select required value={quotaForm.subject_id} onChange={(e) => setQuotaForm((old) => ({...old, subject_id:e.target.value}))}>
                 <option value="">اختر المادة</option>
@@ -334,7 +357,7 @@ export default function InstitutionTimetablePage() {
               </select>
             </label>
             <label>الحصص أسبوعيًا<input required min="0" max="35" type="number" value={quotaForm.weekly_periods} onChange={(e) => setQuotaForm((old) => ({...old, weekly_periods:e.target.value}))} /></label>
-            <button className="btn" disabled={busy}>حفظ عدد الحصص</button>
+            <button className="btn" disabled={busy || !quotaSection}>حفظ عدد الحصص</button>
           </form>
           <div className="institution-actions">{subjectQuotas.map((item) => {
             const section = (academic?.sections || []).find((x) => String(x.id) === String(item.section_id))
@@ -345,7 +368,7 @@ export default function InstitutionTimetablePage() {
         <section className="institution-panel">
           <h2>إضافة حصة للجدول</h2>
           {!years.length || !sections.length || !subjects.length
-            ? <p>أضف السنة الدراسية والشعب والمواد من إدارة المدارس أولًا.</p> : null}
+            ? <p>أضف السنة الدراسية والشعب والمواد من <Link to={slug === 'jabalia' ? '/institution/settings' : '/institution/schools'}>{slug === 'jabalia' ? 'إعدادات المدرسة' : 'إدارة المدارس'}</Link> أولًا.</p> : null}
           <form className="institution-school-form" onSubmit={add}>
             {slug !== 'jabalia' && <label>السنة الدراسية
               <select required value={form.academic_year_id} onChange={(e) => setForm({ ...form, academic_year_id: e.target.value, section_id: '', teacher_id: '' })}>
@@ -353,12 +376,12 @@ export default function InstitutionTimetablePage() {
                 {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
               </select>
             </label>}
-            <label>الشعبة
+            {slug === 'jabalia' ? <JabaliaSectionChoice rows={sections} value={form.section_id} onChange={(event) => setForm({ ...form, section_id: event.target.value, teacher_id: '' })} required /> : <label>الشعبة
               <select aria-label="الشعبة" required value={form.section_id} onChange={(e) => setForm({ ...form, section_id: e.target.value, teacher_id: '' })}>
                 <option value="">اختر الشعبة</option>
                 {sections.map((s) => <option key={s.id} value={s.id}>{s.grade_name} — {s.name}</option>)}
               </select>
-            </label>
+            </label>}
             <label>المادة
               <select aria-label="المادة" required value={form.subject_id} onChange={(e) => setForm({ ...form, subject_id: e.target.value, teacher_id: '' })}>
                 <option value="">اختر المادة</option>
@@ -370,7 +393,7 @@ export default function InstitutionTimetablePage() {
                 <option value="">دون معلم حاليًا</option>
                 {eligibleTeachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
-              {form.section_id && form.subject_id && !eligibleTeachers.length && <small>لا يوجد معلم مرتبط بهذه المادة والشعبة. أضف التكليف من إدارة المعلمين أولًا.</small>}
+              {selectedSection && form.subject_id && !eligibleTeachers.length && <small>لا يوجد معلم مرتبط بهذه المادة والشعبة. أضف التكليف من إدارة المعلمين أولًا.</small>}
             </label>
             <label>اليوم
               <select value={form.weekday} onChange={(e) => setForm({ ...form, weekday: e.target.value })}>
@@ -379,7 +402,7 @@ export default function InstitutionTimetablePage() {
             </label>
             <label>رقم الحصة<input type="number" required min="1" max={timetableSettings?.periods?.length || 20} value={form.period_number} onChange={(e) => setForm({ ...form, period_number: e.target.value })} /></label>
             <label>الغرفة (اختياري)<input maxLength="80" value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} /></label>
-            <button className="btn" disabled={busy || loading || !canAdd || !years.length || !sections.length || !subjects.length}>إضافة الحصة</button>
+            <button className="btn" disabled={busy || loading || !canAdd || !years.length || !selectedSection || !subjects.length}>إضافة الحصة</button>
           </form>
           {overlapWarning && <TimetableOverlapDialog
             overlap={overlapWarning.detail.overlap}
@@ -406,12 +429,12 @@ export default function InstitutionTimetablePage() {
               {years.map((year) => <option key={year.id} value={year.id}>{year.name}</option>)}
             </select>
           </label>}
-          <label>تصفية حسب الشعبة
+          {slug === 'jabalia' ? <JabaliaSectionChoice rows={sections} value={filterSection} onChange={(event) => setFilterSection(event.target.value)} filter /> : <label>تصفية حسب الشعبة
             <select value={filterSection} onChange={(e) => setFilterSection(e.target.value)}>
               <option value="">جميع الشعب</option>
               {(academic.sections || []).filter((s) => slug === 'jabalia' ? String(s.academic_year_id) === form.academic_year_id : !filterYear || String(s.academic_year_id) === filterYear).map((s) => <option key={s.id} value={s.id}>{s.grade_name} — {s.name}</option>)}
             </select>
-          </label>
+          </label>}
           <label>تصفية حسب المعلم
             <select value={filterTeacher} onChange={(e) => setFilterTeacher(e.target.value)}>
               <option value="">جميع المعلمين</option>

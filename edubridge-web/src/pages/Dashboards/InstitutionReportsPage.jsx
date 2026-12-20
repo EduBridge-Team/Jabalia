@@ -39,6 +39,7 @@ export default function InstitutionReportsPage() {
   if (!slug) return <main className="container state error">هذه الصفحة متاحة من نطاق المؤسسة فقط.</main>
   const summary = data?.summary || {}
   const schools = data?.schools || []
+  const single = slug === 'jabalia' && schools.length === 1 ? schools[0] : null
   return <div className="role-page role-institution institution-operations-page" dir="rtl">
     <main className="container container-wide role-dashboard institution-dashboard-v2">
       <section className="role-hero"><div className="role-hero-copy">
@@ -55,16 +56,24 @@ export default function InstitutionReportsPage() {
       {loading && <div className="state">جارِ تحميل المؤشرات…</div>}
       {!loading && data && <>
         <section className="institution-panel">
-          <h2>ملخص المؤسسة</h2>
+          <h2>{single ? `ملخص ${single.school_name}` : 'ملخص المؤسسة'}</h2>
           <div className="academic-setup-summary">
-            <span>المدارس: <b>{summary.schools ?? 0}</b></span>
+            {!single && <span>المدارس: <b>{summary.schools ?? 0}</b></span>}
             <span>المعلمون النشطون: <b>{summary.active_teachers ?? 0}</b></span>
             <span>ملفات الطلاب: <b>{summary.student_files ?? 0}</b></span>
             <span>التسجيلات النشطة: <b>{summary.active_enrollments ?? 0}</b></span>
             <span>جلسات الحضور: <b>{summary.attendance_sessions ?? 0}</b></span>
           </div>
+          {single && <div className="academic-setup-summary" aria-label="تفاصيل المدرسة">
+            <span>الشعب: <b>{single.sections}</b></span>
+            <span>حصص الجدول: <b>{single.timetable_entries}</b></span>
+            <span>حاضر: <b>{single.attendance.present}</b></span>
+            <span>غائب: <b>{single.attendance.absent}</b></span>
+            <span>متأخر: <b>{single.attendance.late}</b></span>
+            <span>بعذر: <b>{single.attendance.excused}</b></span>
+          </div>}
         </section>
-        <section className="institution-panel">
+        {!single && <section className="institution-panel">
           <h2>تفاصيل المدارس</h2>
           {!schools.length ? <p>لا توجد مدارس تابعة للمؤسسة بعد.</p> : <div className="institution-actions">
             {schools.map((school) => <div className="institution-panel" key={school.school_id}>
@@ -79,7 +88,7 @@ export default function InstitutionReportsPage() {
               </div>
             </div>)}
           </div>}
-        </section>
+        </section>}
       </>}
       {slug === 'jabalia' && !loading && data && <JabaliaSupervisorVisitsPanel slug={slug} schools={schools} />}
       {slug === 'jabalia' && !loading && data && <JabaliaSuccessStoriesPanel slug={slug} schools={schools} />}

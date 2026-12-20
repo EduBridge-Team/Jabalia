@@ -1,3 +1,5 @@
+import JabaliaSchoolChoice from '../../components/Institution/JabaliaSchoolChoice'
+import { choiceId } from '../../components/Institution/jabaliaChoices'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { request } from '../../api/core'
@@ -54,7 +56,7 @@ export default function InstitutionTeachingSubmissionsPage() {
   const schools = useSchoolResource(path)
   const [selected, setSelected] = useState('')
   const active = (schools.data?.schools || []).filter(school => school.is_active)
-  const school = active.find(row => String(row.id) === selected) || active[0]
+  const schoolId = choiceId(active, selected)
 
   return <div className="role-page role-institution jabalia-page" dir="rtl">
     <main className="container container-wide role-dashboard teaching-submissions">
@@ -67,14 +69,10 @@ export default function InstitutionTeachingSubmissionsPage() {
         {error && <p role="alert">{error}</p>}
         {!loading && !error && !path && <p>هذه الصفحة متاحة لمدير مدرسة جباليا.</p>}
         {schools.error && <div><p role="alert">{schools.error}</p><button type="button" className="btn outline" onClick={schools.reload}>إعادة المحاولة</button></div>}
-        {schools.data && !school && <p>لا توجد مدارس نشطة.</p>}
-        {!loading && !error && path && school && <>
-          <label>المدرسة
-            <select value={school.id} onChange={event => setSelected(event.target.value)}>
-              {active.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
-            </select>
-          </label>
-          <Queue key={school.id} basePath={`${path}/${school.id}/teaching-submissions`} />
+        {schools.data && !active.length && <p>لا توجد مدارس نشطة.</p>}
+        {!loading && !error && path && active.length > 0 && <>
+          <JabaliaSchoolChoice schools={active} value={schoolId} onChange={event => setSelected(event.target.value)} />
+          {schoolId && <Queue key={schoolId} basePath={`${path}/${schoolId}/teaching-submissions`} />}
         </>}
       </section>
     </main>

@@ -1,3 +1,5 @@
+import JabaliaSchoolChoice from '../../components/Institution/JabaliaSchoolChoice'
+import { choiceId, jabaliaSchoolOptions } from '../../components/Institution/jabaliaChoices'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -15,6 +17,7 @@ function localToday() {
 export default function InstitutionSubstitutionsPage() {
   const { slug, loading: contextLoading } = useInstitution()
   const [schools, setSchools] = useState([])
+  const [schoolsLoaded, setSchoolsLoaded] = useState(false)
   const [schoolId, setSchoolId] = useState('')
   const [teachers, setTeachers] = useState([])
   const [teacherId, setTeacherId] = useState('')
@@ -31,8 +34,9 @@ export default function InstitutionSubstitutionsPage() {
   useEffect(() => {
     if (!slug) return
     let active = true
-    fetchInstitutionSchools(slug).then(({ schools: list = [] }) => {
-      if (active) { setSchools(list); setSchoolId((old) => old || String(list[0]?.id || '')) }
+    fetchInstitutionSchools(slug).then(({ schools: items = [] }) => {
+      const list = slug === 'jabalia' ? jabaliaSchoolOptions(items) : items
+      if (active) { setSchoolsLoaded(true); setSchools(list); setSchoolId((old) => slug === 'jabalia' ? choiceId(list, old) : old || String(list[0]?.id || '')) }
     }).catch((e) => { if (active) setError(e.message) })
     return () => { active = false }
   }, [slug])
@@ -49,7 +53,7 @@ export default function InstitutionSubstitutionsPage() {
 
   async function submitAbsence(e) {
     e.preventDefault()
-    if (!teacherId || !date || busy) return
+    if (!schoolId || !teacherId || !date || busy) return
     setBusy(true); setLoading(true); setError(''); setMessage('')
     setAffected([]); setAvailable({}); setSelected({})
     try {
@@ -73,7 +77,7 @@ export default function InstitutionSubstitutionsPage() {
   }
 
   async function assign(entry) {
-    if (busy || !selected[entry.id]) return
+    if (busy || !schoolId || !selected[entry.id]) return
     if (!window.confirm('تأكيد تعيين المعلم البديل لهذه الحصة؟')) return
     setBusy(true); setError(''); setMessage('')
     try {
@@ -90,6 +94,8 @@ export default function InstitutionSubstitutionsPage() {
     finally { setBusy(false) }
   }
 
+  const changeSchool = (e) => { if (busy) return; setTeachers([]); setTeacherId(''); setAffected([]); setAvailable({}); setSelected({}); setSchoolId(e.target.value); setMessage('') }
+
   if (contextLoading) return <main className="container">جارِ تحميل المؤسسة…</main>
   if (!slug) return <main className="container state error">هذه الصفحة متاحة من نطاق المؤسسة فقط.</main>
 
@@ -104,12 +110,12 @@ export default function InstitutionSubstitutionsPage() {
       <section className="institution-panel">
         <h2>تسجيل غياب معلم</h2>
         <form className="institution-school-form" onSubmit={submitAbsence}>
-          <label>المدرسة
-            <select required value={schoolId} onChange={(e) => { setSchoolId(e.target.value); setAffected([]); setMessage('') }}>
+          {slug === 'jabalia' ? <JabaliaSchoolChoice schools={schools} loaded={schoolsLoaded} value={schoolId} onChange={changeSchool} disabled={busy} /> : <label>المدرسة
+            <select required disabled={busy} value={schoolId} onChange={changeSchool}>
               <option value="">اختر المدرسة</option>
               {schools.map((s) => <option value={s.id} key={s.id}>{s.name}</option>)}
             </select>
-          </label>
+          </label>}
           <label>المعلم
             <select required value={teacherId} onChange={(e) => { setTeacherId(e.target.value); setAffected([]) }}>
               <option value="">اختر المعلم</option>
