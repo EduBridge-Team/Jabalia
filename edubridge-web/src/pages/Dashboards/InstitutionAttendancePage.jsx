@@ -1,3 +1,5 @@
+import { changedConfirmedMarks } from '../../components/Institution/attendanceCorrections'
+import { correctJabaliaAttendance } from '../../api/institutions'
 import JabaliaSectionChoice from '../../components/Institution/JabaliaSectionChoice'
 import JabaliaSchoolChoice from '../../components/Institution/JabaliaSchoolChoice'
 import { choiceId, jabaliaSchoolOptions } from '../../components/Institution/jabaliaChoices'
@@ -31,6 +33,10 @@ export default function InstitutionAttendancePage() {
   const [date, setDate] = useState(TODAY)
   const [sectionId, setSectionId] = useState('')
   const [selectedSession, setSelectedSession] = useState('')
+  const [sessionDate, setSessionDate] = useState('')
+  const [activeDate, setActiveDate] = useState('')
+  const [canCorrect, setCanCorrect] = useState(false)
+  const [historyRevision, setHistoryRevision] = useState(0)
   const [report, setReport] = useState(null)
   const [reportFrom, setReportFrom] = useState(TODAY)
   const [reportTo, setReportTo] = useState(TODAY)
@@ -64,7 +70,7 @@ export default function InstitutionAttendancePage() {
     if (!slug || !schoolId) return
     let active = true
     setLoading(true)
-    setAcademic(null); setSession(null); setRecords([]); setSelectedSession(''); setReport(null); setSectionId(''); setReportSection('')
+    setAcademic(null); setSession(null); setRecords([]); setSelectedSession(''); setReport(null); setSectionId(''); setReportSection(''); setCanCorrect(false); setSessionDate(''); setActiveDate('')
     Promise.all([
       fetchInstitutionAcademicOverview(slug, schoolId),
       fetchInstitutionAttendance(slug, schoolId),
@@ -136,18 +142,19 @@ export default function InstitutionAttendancePage() {
   }
 
   async function refreshSessions() {
-    const data = await fetchInstitutionAttendance(slug, schoolId)
+    const data = await fetchInstitutionAttendance(slug, schoolId, activeDate)
     setSessions(data.attendance_sessions || [])
   }
 
   async function openSession(id) {
-    if (!id) { setSession(null); setRecords([]); setSelectedSession(''); return }
+    if (!id) { setSession(null); setRecords([]); setSelectedSession(''); setCanCorrect(false); return }
     setLoading(true); setError(''); setMessage('')
     try {
       const data = await fetchInstitutionAttendanceSession(slug, schoolId, id)
       setSelectedSession(String(id))
       setSession(data.attendance_session)
-      setRecords((data.records || []).map((r) => ({ ...r, status: r.status || 'present' })))
+      setCanCorrect(Boolean(data.can_correct))
+      setRecords((data.records || []).map((r) => ({ ...r, status: r.status || 'present', previous_status: r.status, confirmed: Boolean(r.marked_at) })))
     } catch (err) { setError(err.message) }
     finally { setLoading(false) }
   }
@@ -183,6 +190,32 @@ export default function InstitutionAttendancePage() {
       await openSession(session.id)
       await refreshSessions()
       setMessage(close ? 'تم حفظ الحضور وإغلاق السجل.' : 'تم حفظ الحضور.')
+    } catch (err) { setError(err.message) }
+    finally { setSaving(false) }
+  }
+
+  async function findSessions(event) {
+    event.preventDefault()
+    if (loading || saving || !schoolId) return
+    setLoading(true); setError(''); setMessage('')
+    try {
+      const data = await fetchInstitutionAttendance(slug, schoolId, sessionDate)
+      setActiveDate(sessionDate); setSessions(data.attendance_sessions || [])
+      setSelectedSession(''); setSession(null); setRecords([]); setCanCorrect(false)
+    } catch (err) { setError(err.message) }
+    finally { setLoading(false) }
+  }
+
+  async function saveCorrections() {
+    const updates = changedConfirmedMarks(records)
+    if (saving || loading || !canCorrect || !session?.id || !updates.length) return
+    setSaving(true); setError(''); setMessage('')
+    try {
+      await correctJabaliaAttendance(slug, schoolId, session.id, updates)
+      setRecords(rows => rows.map(row => ({ ...row, previous_status: row.status })))
+      setHistoryRevision(value => value + 1)
+      setReport(null)
+      setMessage('تم حفظ التصحيح وتسجيله في سجل التدقيق.')
     } catch (err) { setError(err.message) }
     finally { setSaving(false) }
   }
@@ -280,21 +313,27 @@ export default function InstitutionAttendancePage() {
         </section>
         <section className="institution-panel">
           <h2>السجلات الموجودة</h2>
-          <p>أحدث 200 سجل من المدرسة المحددة.</p>
-          <select aria-label="سجل الحضور" value={selectedSession} onChange={(e) => openSession(e.target.value)}>
+          <p>{activeDate ? <>سجلات يوم <bdi>{activeDate}</bdi></> : 'أحدث 200 سجل من المدرسة المحددة.'}</p>
+          {slug === 'jabalia' && <form className="institution-school-form jabalia-attendance-controls" onSubmit={findSessions}>
+            <label>تاريخ السجل<input type="date" value={sessionDate} disabled={loading || saving} onChange={event => setSessionDate(event.target.value)} /></label>
+            <button className="btn outline" type="submit" disabled={loading || saving}>{sessionDate ? 'عرض سجلات التاريخ' : 'عرض أحدث السجلات'}</button>
+          </form>}
+          <select aria-label="سجل الحضور" disabled={loading || saving} value={selectedSession} onChange={(e) => openSession(e.target.value)}>
             <option value="">اختر سجلًا</option>
             {sessions.map((s) => <option key={s.id} value={s.id}>
               {s.attendance_date} — {s.grade_name} / {s.section_name} ({s.status === 'closed' ? 'مغلق' : 'مفتوح'})
             </option>)}
           </select>
           {session && <>
-            <h3>حضور الطلاب بتاريخ {session.attendance_date}</h3>
+            <h3>حضور الطلاب بتاريخ <bdi>{session.attendance_date}</bdi></h3>
+            {error && canCorrect && <button className="btn outline" type="button" disabled={saving || loading}
+              onClick={() => openSession(session.id)}>إعادة تحميل السجل</button>}
             {records.length === 0 ? <p>لا يوجد طلاب في هذا السجل بعد.</p> : (
               <div className="institution-actions">
                 {records.map((r) => <div key={r.child_id} className="institution-panel">
                   <b>{r.child_name}</b>
                   <select aria-label={`حالة ${r.child_name}`} value={r.status}
-                    disabled={saving || session.status === 'closed'}
+                    disabled={saving || loading || (canCorrect ? !r.confirmed : session.status === 'closed')}
                     onChange={(e) => setRecords((old) => old.map((item) =>
                       item.child_id === r.child_id ? { ...item, status: e.target.value } : item))}>
                     {Object.entries(STATUS).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
@@ -302,16 +341,19 @@ export default function InstitutionAttendancePage() {
                 </div>)}
               </div>
             )}
-            {slug === 'jabalia' && <JabaliaAttendanceChangeHistoryPanel
-              key={`${schoolId}-${session.id}`}
-              slug={slug} schoolId={schoolId} sessionId={session.id} students={records}
-            />}
-            {session.status === 'closed' ? <p>هذا السجل مغلق للعرض فقط.</p> : (
+            {canCorrect ? <>
+              <p>يمكن تصحيح الحالات المؤكدة دون إعادة فتح السجل أو تغيير الملاحظات.</p>
+              <button className="btn" type="button" disabled={saving || loading || !changedConfirmedMarks(records).length} onClick={saveCorrections}>حفظ التصحيح</button>
+            </> : session.status === 'closed' ? <p>هذا السجل مغلق للعرض فقط.</p> : (
               <div className="role-hero-actions">
                 <button className="btn" disabled={saving || loading || !records.length} onClick={() => saveRecords(false)}>حفظ الحضور</button>
                 <button className="btn outline" disabled={saving || loading || !records.length} onClick={() => saveRecords(true)}>حفظ وإغلاق</button>
               </div>
             )}
+            {slug === 'jabalia' && <JabaliaAttendanceChangeHistoryPanel
+              key={`${schoolId}-${session.id}-${historyRevision}`}
+              slug={slug} schoolId={schoolId} sessionId={session.id} students={records}
+            />}
           </>}
         </section>
         <section className="institution-panel">
