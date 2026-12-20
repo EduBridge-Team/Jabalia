@@ -145,6 +145,8 @@ Route::prefix('/institutions/{organizationSlug}')
             Route::post('/teacher-assignments', [InstitutionAcademicController::class, 'assignTeacher']);
             Route::delete('/teacher-assignments/{assignment}', [InstitutionAcademicController::class, 'removeTeacherAssignment'])->whereNumber('assignment');
             Route::post('/student-enrollments', [InstitutionAcademicController::class, 'enrollStudent']);
+            Route::post('/student-roster/preview', [\App\Http\Controllers\JabaliaStudentRosterController::class, 'preview'])->middleware('throttle:10,1');
+            Route::post('/student-roster/approve', [\App\Http\Controllers\JabaliaStudentRosterController::class, 'approve'])->middleware('throttle:3,1');
             Route::get('/student-enrollments', [InstitutionStudentEnrollmentController::class, 'history']);
             Route::patch('/student-enrollments/{enrollment}/status', [InstitutionStudentEnrollmentController::class, 'close'])->whereNumber('enrollment');
             Route::post('/student-enrollments/{enrollment}/transfer', [InstitutionStudentEnrollmentController::class, 'transfer'])->whereNumber('enrollment');
