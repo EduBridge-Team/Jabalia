@@ -14,6 +14,7 @@ import {
   Search,
   Stethoscope,
   UserCog,
+  Settings,
   UserRound,
   Users,
 } from 'lucide-react'
@@ -65,6 +66,7 @@ const DIRECTOR_NAV = [
       { key: 'conversations', label: 'المحادثات', Icon: MessageCircle, to: '/conversations', badge: 'conversations' },
       { key: 'notifications', label: 'الإشعارات', Icon: Bell, to: '/notifications', badge: 'notifications' },
       { key: 'profile', label: 'الملف الشخصي', Icon: UserRound, to: '/profile' },
+      { key: 'school-settings', label: 'إعدادات المدرسة', Icon: Settings, to: '/institution/settings' },
     ],
   },
 ]
