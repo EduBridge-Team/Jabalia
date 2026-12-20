@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\JabaliaBellPeriods;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +47,7 @@ class JabaliaSubjectQuotaController extends Controller
             DB::table('schools')->where('id', $school)->lockForUpdate()->first();
             DB::table('sections')->where('id', $section->id)->lockForUpdate()->first();
             $settings = JabaliaTimetableSettingsController::forSchool($school);
-            $weeklyCapacity = count($settings['weekdays']) * count($settings['periods']);
+            $weeklyCapacity = JabaliaBellPeriods::quotaCapacity((int) $section->academic_year_id, $settings);
             $otherQuotas = (int) DB::table('jabalia_section_subject_quotas')
                 ->where('section_id', $section->id)
                 ->where('subject_id', '!=', $data['subject_id'])

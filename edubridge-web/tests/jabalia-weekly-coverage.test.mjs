@@ -121,3 +121,16 @@ test('Jabalia quota coverage is read-only and integrated with actual school sett
     await server.close()
   }
 })
+
+test('coverage follows the selected year and its semester period count without inventing rows', () => {
+  const future = { ...ACADEMIC, academic_years: [...ACADEMIC.academic_years, { id: 11, is_current: false }],
+    sections: [...ACADEMIC.sections, { id: 5, name: 'أ', academic_year_id: 11 }] }
+  const sixPeriods = { ...DEFAULT, periods: [...DEFAULT.periods, {}] }
+  const fourth = { section_id: 5, subject_id: 1, academic_year_id: 11, weekday: 7, period_number: 6 }
+  const result = computeJabaliaTimetableCoverage(sixPeriods, future, QUOTAS, [...ENTRIES, fourth], 11)
+  assert.equal(result.capacity, 30)
+  assert.deepEqual(result.rows.map(row => row.section_id), [5])
+  assert.equal(result.rows[0].scheduled_periods, 1)
+  assert.equal(result.rows[0].unscheduled_slots, 29)
+  assert.equal(computeJabaliaTimetableCoverage(DEFAULT, future, QUOTAS, ENTRIES).capacity, 25)
+})

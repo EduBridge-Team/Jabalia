@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\JabaliaArchiveRetention;
+use App\Support\JabaliaBellPeriods;
 use App\Support\JabaliaTimetableOverlap;
 use App\Support\JabaliaTimetableVersion;
 use App\Support\JabaliaTimetableScope;
@@ -203,7 +204,7 @@ class InstitutionTimetableController extends Controller
             // Jabalia's association-confirmed standard week, with a five-period day.
             // These rules are the initial defaults; configurable institution settings follow.
             if (($org->slug ?? null) === 'jabalia') {
-                $settings = JabaliaTimetableSettingsController::forSchool($school);
+                $settings = JabaliaBellPeriods::resolve($school, $termId === null ? null : (int) $termId)['settings'];
                 // ISO weekdays: Sunday=7, Monday=1, ..., Thursday=4.
                 $weekday = (int) $data['weekday'];
                 $period = (int) $data['period_number'];

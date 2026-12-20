@@ -119,6 +119,8 @@ Route::prefix('/institutions/{organizationSlug}')
         Route::delete('/schools/{school}/closure-days/{closure}', [\App\Http\Controllers\JabaliaSchoolCalendarController::class, 'destroy'])->whereNumber('school')->whereNumber('closure');
         Route::get('/schools/{school}/timetable-settings', [\App\Http\Controllers\JabaliaTimetableSettingsController::class, 'show'])->whereNumber('school');
         Route::put('/schools/{school}/timetable-settings', [\App\Http\Controllers\JabaliaTimetableSettingsController::class, 'update'])->whereNumber('school');
+        Route::get('/schools/{school}/timetable-settings/terms/{term}', [\App\Http\Controllers\JabaliaTimetableSettingsController::class, 'showTerm'])->whereNumber(['school', 'term']);
+        Route::put('/schools/{school}/timetable-settings/terms/{term}', [\App\Http\Controllers\JabaliaTimetableSettingsController::class, 'updateTerm'])->whereNumber(['school', 'term']);
         Route::get('/schools/{school}/participants', [InstitutionParticipantController::class, 'index'])->whereNumber('school');
         Route::get('/schools/{school}/teachers/{teacher}/history', [\App\Http\Controllers\JabaliaTeacherHistoryController::class, 'index'])->whereNumber('school')->whereNumber('teacher');
         Route::patch('/schools/{school}/teachers/{teacher}/profile', [\App\Http\Controllers\JabaliaTeacherHistoryController::class, 'updateProfile'])->whereNumber('school')->whereNumber('teacher');

@@ -5,15 +5,15 @@ import { computeJabaliaTimetableCoverage } from './jabaliaTimetableCoverage'
  * timetable mutation, or fabricated timetable activities.
  */
 export default function JabaliaTimetableCoveragePanel({
-  slug, settings, academic, quotas = [], entries = [],
+  slug, settings, academic, quotas = [], entries = [], yearId = null,
 }) {
   if (slug !== 'jabalia' || !settings || !academic) return null
-  const { capacity, rows } = computeJabaliaTimetableCoverage(settings, academic, quotas, entries)
+  const { capacity, rows } = computeJabaliaTimetableCoverage(settings, academic, quotas, entries, yearId)
   return <section className="institution-panel" aria-label="تغطية الجدول والنصاب الأسبوعي">
-    <h2>تغطية الجدول الأسبوعي للشُعب الحالية</h2>
+    <h2>تغطية الجدول الأسبوعي للشُعب المحددة</h2>
     <p>يعرض هذا التقرير عدد الحصص المسموح بها في إعدادات الدوام الحالية، والحصص المحددة في نصاب المواد، وما أُدرج بالفعل في الجدول. الفترات غير المحددة ليست حصصًا ينبغي ملؤها تلقائيًا؛ يجب اعتماد توزيعها من الجمعية.</p>
-    <p>السعة الأسبوعية لكل شعبة: <strong>{capacity}</strong> حصة وفق إعدادات المدرسة الحالية.</p>
-    {!rows.length ? <p>لا توجد شُعب مرتبطة بسنة دراسية حالية لعرض تغطيتها.</p> :
+    <p>السعة الأسبوعية لكل شعبة: <strong>{capacity}</strong> حصة وفق أوقات الجدول المحدد.</p>
+    {!rows.length ? <p>لا توجد شُعب مرتبطة بالسنة المحددة لعرض تغطيتها.</p> :
       <div className="institution-actions">
         {rows.map((row) => <article key={row.section_id} className="institution-panel">
           <h3>{row.grade_name ? row.grade_name + ' — ' : ''}{row.section_name}</h3>
