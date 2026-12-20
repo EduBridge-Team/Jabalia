@@ -1,0 +1,24 @@
+.behavior-page .role-dashboard { display: grid; align-content: start; gap: 1rem; }
+.behavior-page header h1 { margin-block-end: .25rem; }
+.behavior-page header p { margin: 0; }
+.behavior-page label { display: grid; gap: .35rem; margin-block-end: .65rem; }
+.behavior-form fieldset { display: grid; gap: .35rem; min-inline-size: 0; margin: .7rem 0 0; padding: 0; border: 0; }
+.behavior-page :is(input, select, textarea) { inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }
+.behavior-form textarea { resize: vertical; }
+.behavior-filter { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem 1rem; padding-block-end: .8rem; }
+.behavior-filter > label { flex: 1 1 13rem; margin: 0; }
+.behavior-filter-actions, .behavior-pages { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.behavior-record { border-block-start: 1px solid var(--border, #dce5eb); padding-block: .8rem; min-inline-size: 0; }
+.behavior-record h3, .behavior-record p { margin: 0 0 .35rem; }
+.behavior-record-meta { font-size: .92em; }
+.behavior-observation { white-space: pre-wrap; overflow-wrap: anywhere; }
+.behavior-selected { margin-block: .35rem; font-weight: 600; }
+.behavior-pages { padding-block-start: .6rem; }
+
+.behavior-date { display: inline-block; white-space: nowrap; }
+.behavior-form fieldset > button { justify-self: start; }
+.behavior-form fieldset > p { margin-block: .15rem .45rem; }
+@media (min-width: 700px) {
+  .behavior-form fieldset { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: .9rem; }
+  .behavior-form fieldset > :is(.behavior-note-field, p, button) { grid-column: 1 / -1; }
+}
