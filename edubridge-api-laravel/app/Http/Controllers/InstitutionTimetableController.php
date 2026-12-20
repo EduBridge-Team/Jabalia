@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\JabaliaArchiveRetention;
 use App\Support\JabaliaTimetableOverlap;
+use App\Support\JabaliaTimetableVersion;
 use App\Support\JabaliaTimetableScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,7 +14,7 @@ class InstitutionTimetableController extends Controller
 {
     public function index(Request $request, string $organizationSlug, int $school): JsonResponse
     {
-        if (!$this->schoolWithinTenant($request, $school)) {
+        if (!($tenantSchool = $this->schoolWithinTenant($request, $school))) {
             return response()->json(['error' => 'المدرسة غير موجودة'], 404);
         }
 
@@ -44,6 +45,20 @@ class InstitutionTimetableController extends Controller
         $rows = $query->get();
         if ($today !== null) {
             JabaliaTimetableOverlap::markConfirmedPairs($rows, $school);
+            if ($request->boolean('include_history') && JabaliaTimetableOverlap::directorGrant(
+                $request->attributes->get('jwt_user'), $request->attributes->get('organization'), $tenantSchool, false
+            )) {
+                $editableTerms = DB::table('academic_terms as term')
+                    ->join('academic_years as y', 'y.id', '=', 'term.academic_year_id')
+                    ->where('y.school_id', $school)->where('y.is_current', true)
+                    ->where('term.ends_on', '>=', $today)->pluck('term.academic_year_id', 'term.id');
+                foreach ($rows as $row) {
+                    if ($row->academic_term_id !== null && !(bool) ($row->intentional_teacher_overlap ?? false)
+                        && (int) $editableTerms->get($row->academic_term_id) === (int) $row->academic_year_id) {
+                        $row->edit_version = JabaliaTimetableVersion::of($row);
+                    }
+                }
+            }
         }
 
         return response()->json([
@@ -72,6 +87,62 @@ class InstitutionTimetableController extends Controller
             'teacher_overlap_confirmation' => ['nullable', 'string', 'max:8192'],
         ]);
 
+        return $this->save($request, $school, $data);
+    }
+
+    public function update(Request $request, string $organizationSlug, int $school, int $entry): JsonResponse
+    {
+        if ($organizationSlug !== 'jabalia' || !$this->schoolWithinTenant($request, $school)) {
+            return response()->json(['error' => 'المدرسة غير موجودة'], 404);
+        }
+        $data = $request->validate([
+            'subject_id' => ['required', 'integer'],
+            'teacher_id' => ['present', 'nullable', 'integer'],
+            'weekday' => ['required', 'integer', 'min:1', 'max:7'],
+            'period_number' => ['required', 'integer', 'min:1', 'max:20'],
+            'room' => ['present', 'nullable', 'string', 'max:80'],
+            'edit_version' => ['required', 'string', 'regex:/\A[0-9a-f]{64}\z/'],
+            'school_id' => ['prohibited'], 'academic_year_id' => ['prohibited'],
+            'academic_term_id' => ['prohibited'], 'section_id' => ['prohibited'],
+            'starts_at' => ['prohibited'], 'ends_at' => ['prohibited'],
+            'teacher_overlap_confirmation' => ['prohibited'],
+        ]);
+        $org = $request->attributes->get('organization');
+        return DB::transaction(function () use ($request, $school, $entry, $data, $org) {
+            $lockedOrg = DB::table('organizations')->where('id', $org->id)->lockForUpdate()->first();
+            $lockedSchool = DB::table('schools')->where('id', $school)->lockForUpdate()->first();
+            if (!$lockedOrg || !$lockedSchool || !JabaliaTimetableOverlap::directorGrant(
+                $request->attributes->get('jwt_user'), $lockedOrg, $lockedSchool
+            )) {
+                return response()->json(['error' => 'التعديل متاح لمدير المدرسة المعيّن فقط'], 403);
+            }
+            $original = DB::table('timetable_entries')->where('school_id', $school)->where('id', $entry)->lockForUpdate()->first();
+            if (!$original) {
+                return response()->json(['error' => 'الحصة غير موجودة'], 404);
+            }
+            if (!hash_equals(JabaliaTimetableVersion::of($original), $data['edit_version'])) {
+                return response()->json(['code' => 'timetable_edit_stale', 'error' => 'تغيّرت الحصة. حدّث الجدول ثم افتح التعديل من جديد.'], 409);
+            }
+            $term = DB::table('academic_terms as term')->join('academic_years as y', 'y.id', '=', 'term.academic_year_id')
+                ->where('term.id', $original->academic_term_id)->where('y.id', $original->academic_year_id)
+                ->where('y.school_id', $school)->where('y.is_current', true)->select('term.*')->lockForUpdate()->first();
+            if (!$term || $term->ends_on < JabaliaTimetableScope::today()) {
+                return response()->json(['error' => 'يمكن تعديل حصص فصل غير مغلق في السنة الحالية فقط'], 409);
+            }
+            return $this->save($request, $school, [
+                ...$data,
+                'academic_year_id' => (int) $original->academic_year_id,
+                'academic_term_id' => (int) $original->academic_term_id,
+                'section_id' => (int) $original->section_id,
+            ], $original, $lockedOrg, $lockedSchool);
+        }, 3);
+    }
+
+    private function save(
+        Request $request, int $school, array $data, ?object $original = null,
+        ?object $lockedOrg = null, ?object $lockedSchool = null
+    ): JsonResponse
+    {
         // A supplied interval must be complete. Older non-Jabalia clients may
         // still omit both times and use a period-number slot instead.
         if (($data['starts_at'] ?? null) === null xor ($data['ends_at'] ?? null) === null) {
@@ -100,13 +171,15 @@ class InstitutionTimetableController extends Controller
         }
 
         $actor = $request->attributes->get('jwt_user');
-        return DB::transaction(function () use ($org, $school, $data, $termId, $actor, $request) {
+        $write = function () use ($org, $school, $data, $termId, $actor, $request, $original, $lockedOrg, $lockedSchool) {
             // Serialize school timetable writes, including independent schools.
             // Organization-level locking also protects shared-teacher slots
             // across multiple schools in the same organization.
-            $lockedOrg = ($org->id ?? null) === null ? null
-                : DB::table('organizations')->where('id', $org->id)->lockForUpdate()->first();
-            $lockedSchool = DB::table('schools')->where('id', $school)->lockForUpdate()->first();
+            if (!$original) {
+                $lockedOrg = ($org->id ?? null) === null ? null
+                    : DB::table('organizations')->where('id', $org->id)->lockForUpdate()->first();
+                $lockedSchool = DB::table('schools')->where('id', $school)->lockForUpdate()->first();
+            }
             $term = null;
             if (($org->slug ?? null) === 'jabalia') {
                 $yearTerms = DB::table('academic_terms')->where('academic_year_id', $data['academic_year_id']);
@@ -169,8 +242,26 @@ class InstitutionTimetableController extends Controller
                     ->where('section_id', $data['section_id'])
                     ->where('academic_year_id', $data['academic_year_id'])
                     ->where('academic_term_id', $termId)
-                    ->where('subject_id', $data['subject_id'])->count() >= (int) $quota) {
+                    ->where('subject_id', $data['subject_id'])
+                    ->when($original, fn ($query) => $query->where('id', '!=', $original->id))->count() >= (int) $quota) {
                     return response()->json(['error' => 'بلغت المادة عدد الحصص الأسبوعية المحدد لهذه الشعبة'], 409);
+                }
+            }
+
+            if ($original) {
+                $candidate = (object) [...(array) $original, ...$data];
+                if (JabaliaTimetableVersion::of($candidate) === JabaliaTimetableVersion::of($original)) {
+                    return response()->json(['timetable_entry' => $original]);
+                }
+                // Linked dated work must keep the lesson it was recorded against.
+                // Both producers lock this lesson row until their write commits.
+                if (DB::table('class_substitutions')->where('timetable_entry_id', $original->id)->exists()
+                    || DB::table('jabalia_teaching_submissions')->where('timetable_entry_id', $original->id)->exists()) {
+                    return response()->json(['code' => 'timetable_edit_linked', 'error' => 'لا يمكن تعديل حصة مرتبطة ببديل أو بتحضير محفوظ.'], 409);
+                }
+                JabaliaTimetableOverlap::markConfirmedPairs(collect([$original]), $school);
+                if ($original->intentional_teacher_overlap ?? false) {
+                    return response()->json(['error' => 'لا يمكن تعديل طرف من تداخل مؤكد بشكل منفرد'], 409);
                 }
             }
 
@@ -210,6 +301,7 @@ class InstitutionTimetableController extends Controller
 
             $schoolClashes = DB::table('timetable_entries')
                 ->where('school_id', $school)
+                ->when($original, fn ($query) => $query->where('id', '!=', $original->id))
                 ->where('academic_year_id', $data['academic_year_id'])
                 ->where('academic_term_id', $termId)
                 ->where('weekday', $data['weekday'])
@@ -263,7 +355,7 @@ class InstitutionTimetableController extends Controller
             $ticket = $data['teacher_overlap_confirmation'] ?? null;
             $nonce = null;
             $context = null;
-            if ($alone && $lockedOrg && $lockedSchool && $this->teacherWithinOrganization($request, (int) $data['teacher_id'])
+            if (!$original && $alone && $lockedOrg && $lockedSchool && $this->teacherWithinOrganization($request, (int) $data['teacher_id'])
                 && ($grant = JabaliaTimetableOverlap::directorGrant($actor, $lockedOrg, $lockedSchool))) {
                 $otherAssignment = DB::table('teacher_assignments')->where('section_id', $conflict->section_id)
                     ->where('subject_id', $conflict->subject_id)->where('teacher_id', $conflict->teacher_id)
@@ -293,7 +385,7 @@ class InstitutionTimetableController extends Controller
                 return $this->staleOverlapConfirmation();
             }
 
-            $id = DB::table('timetable_entries')->insertGetId([
+            $attributes = [
                 'school_id' => $school,
                 'academic_year_id' => $data['academic_year_id'],
                 'academic_term_id' => $termId,
@@ -305,9 +397,14 @@ class InstitutionTimetableController extends Controller
                 'starts_at' => $data['starts_at'] ?? null,
                 'ends_at' => $data['ends_at'] ?? null,
                 'room' => $data['room'] ?? null,
-                'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ];
+            if ($original) {
+                DB::table('timetable_entries')->where('id', $original->id)->update($attributes);
+                $id = $original->id;
+            } else {
+                $id = DB::table('timetable_entries')->insertGetId([...$attributes, 'created_at' => now()]);
+            }
 
             $entry = DB::table('timetable_entries')->find($id);
             if ($nonce !== null) {
@@ -315,9 +412,9 @@ class InstitutionTimetableController extends Controller
                 $entry->intentional_teacher_overlap = true;
             }
 
-            return response()->json(['timetable_entry' => $entry], 201);
-
-        }, 3);
+            return response()->json(['timetable_entry' => $entry], $original ? 200 : 201);
+        };
+        return $original ? $write() : DB::transaction($write, 3);
     }
 
     private function staleOverlapConfirmation(): JsonResponse
