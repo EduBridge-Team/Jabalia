@@ -230,6 +230,7 @@ export default function InstitutionTimetablePage() {
   }
   const sections = (academic?.sections || []).filter((s) => !form.academic_year_id || String(s.academic_year_id) === form.academic_year_id)
   const selectedSection = slug === 'jabalia' ? choiceId(sections, form.section_id) : form.section_id
+  const gridSectionId = choiceId(sections, filterSection)
   const quotaSections = academic?.sections || []
   const quotaSection = choiceId(quotaSections, quotaForm.section_id)
   const subjects = academic?.subjects || []
@@ -455,10 +456,10 @@ export default function InstitutionTimetablePage() {
           </label>
           {slug === 'jabalia' && <section className="institution-panel" aria-label="الجدول الأسبوعي للشعبة">
             <h3>جدول الشعبة الأسبوعي</h3>
-            <p>عرض للجدول المحفوظ حسب اليوم ورقم الحصة. اختر شعبة في الفلتر بالأعلى، والفراغ لا يعني أن الحصة محجوزة أو مطلوبة.</p>
+            <p>عرض للجدول المحفوظ حسب اليوم ورقم الحصة. {!gridSectionId && 'اختر صفًا أو شعبة في الفلتر بالأعلى. '}الفراغ لا يعني أن الحصة محجوزة أو مطلوبة.</p>
             <InstitutionWeeklyGrid
               entries={filtered}
-              sectionId={filterSection}
+              sectionId={gridSectionId}
               days={DAYS.map((name, index) => ({ name, value: ISO_DAYS[index] }))
                 .filter(day => !timetableSettings || timetableSettings.weekdays.includes(day.value))}
               periodCount={timetableSettings?.periods?.length || 5}
