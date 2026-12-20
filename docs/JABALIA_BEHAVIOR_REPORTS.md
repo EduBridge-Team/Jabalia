@@ -1,0 +1,7 @@
+# Jabalia behavior reports
+
+A teacher opens **تقرير سلوكي**, chooses a class they currently teach and a student actively enrolled in it, and submits a date and a short factual observation. The server derives the school and author from the authenticated teaching assignment. Assigning someone as homeroom teacher alone does not grant reporting access. A date cannot be in the future or before a known assignment or enrollment. Where a legacy active enrollment has no recorded start date, the teacher can file a report dated today but cannot backdate it.
+
+The active director appointed to that school opens **التقارير السلوكية** for a read-only review by class or student. The view derives the school from the director's appointment. The teacher gets a receipt, not a report listing. Reports are separate from weekly reports and case discussions: there are no parent or teacher review views, notifications, attachments, exports or editing/deleting actions. Do not enter medical information. Student health notes and admission evidence are separate and unchanged. No old reports are copied or backfilled.
+
+Apply the behavior-report table migration before replacing the application images. The application does not provide a report removal action. Database references prevent another operation from silently cascading away a referenced report. A policy for retention or corrections can be considered separately. Test the flow with synthetic records only.
