@@ -44,6 +44,7 @@ const DIRECTOR_NAV = [
     Icon: BookMarked,
     items: [
       { key: 'academic', label: 'الصفوف والشعب والمواد', Icon: Layers3, to: '/institution/academic' },
+      { key: 'marks', label: 'تقارير العلامات', Icon: FileText, to: '/institution/marks' },
       { key: 'timetable', label: 'الجدول المدرسي', Icon: CalendarDays, to: '/institution/timetable' },
       { key: 'substitutions', label: 'غياب المعلمين والبدائل', Icon: CalendarClock, to: '/institution/substitutions' },
     ],
@@ -96,6 +97,8 @@ const TEACHER_NAV = [
     Icon: FileText,
     items: [
       { key: 'teacher-behavior', label: 'تقرير سلوكي', Icon: FileText, to: '/teacher/behavior-reports' },
+      { key: 'teacher-marks', label: 'إدخال العلامات', Icon: FileText, to: '/teacher/gradebook' },
+      { key: 'homeroom-marks', label: 'علامات طلاب فصلي', Icon: Layers3, to: '/teacher/homeroom-marks' },
       { key: 'weekly-reports', label: 'التقارير الأسبوعية', Icon: BarChart3, to: '/weekly-reports' },
       { key: 'case-discussions', label: 'دراسات الحالة', Icon: Stethoscope, to: '/case-discussions' },
     ],
