@@ -9,6 +9,7 @@ import {
 import { useInstitution } from '../../institutionContext'
 import JabaliaTimetableCoveragePanel from '../../components/Institution/JabaliaTimetableCoveragePanel'
 import InstitutionWeeklyGrid from '../../components/Institution/InstitutionWeeklyGrid'
+import TimetableOverlapDialog from '../../components/Institution/TimetableOverlapDialog'
 import { defaultTimetableTerm, entriesForTerm, termsForYear } from '../../components/Institution/jabaliaTimetableTerms'
 import { saveQuotaWithRefresh } from '../../components/Institution/quotaSaveFeedback'
 import '../../styles/institution-operations.css'
@@ -44,6 +45,7 @@ export default function InstitutionTimetablePage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [overlapWarning, setOverlapWarning] = useState(null)
 
   useEffect(() => {
     if (!slug) return
@@ -58,6 +60,7 @@ export default function InstitutionTimetablePage() {
     if (!slug || !schoolId) return
     let active = true
     setLoading(true)
+    setOverlapWarning(null)
     setAcademic(null); setParticipants(null); setEntries([]); setTimetableSettings(null); setSubjectQuotas([])
     Promise.allSettled([
       fetchInstitutionAcademicOverview(slug, schoolId),
@@ -97,38 +100,53 @@ export default function InstitutionTimetablePage() {
 
   async function add(e) {
     e.preventDefault()
-    if (busy || !canAdd) return
+    if (busy || overlapWarning || !canAdd) return
     const conflict = scopedEntries.find((entry) =>
       String(entry.academic_year_id) === form.academic_year_id &&
       Number(entry.weekday) === Number(form.weekday) &&
       Number(entry.period_number) === Number(form.period_number) &&
       (String(entry.section_id) === form.section_id ||
-        (form.teacher_id && String(entry.teacher_id) === form.teacher_id) ||
+        (slug !== 'jabalia' && form.teacher_id && String(entry.teacher_id) === form.teacher_id) ||
         (form.room.trim() && entry.room?.trim() === form.room.trim())))
     if (conflict) {
       setError('تعارض في الجدول: توجد حصة لنفس الشعبة أو المعلم أو الغرفة في هذا اليوم ورقم الحصة.')
       setMessage('')
       return
     }
+    return saveLesson({
+      academic_year_id: Number(form.academic_year_id),
+      ...(slug === 'jabalia' && termId ? { academic_term_id: Number(termId) } : {}),
+      section_id: Number(form.section_id),
+      subject_id: Number(form.subject_id),
+      teacher_id: form.teacher_id ? Number(form.teacher_id) : null,
+      weekday: Number(form.weekday),
+      period_number: Number(form.period_number),
+      room: form.room.trim() || null,
+    })
+  }
+
+  async function saveLesson(payload, confirmation = null) {
+    if (busy) return
     setBusy(true); setError(''); setMessage('')
     try {
-      await createInstitutionTimetableEntry(slug, schoolId, {
-        academic_year_id: Number(form.academic_year_id),
-        ...(slug === 'jabalia' && termId ? { academic_term_id: Number(termId) } : {}),
-        section_id: Number(form.section_id),
-        subject_id: Number(form.subject_id),
-        teacher_id: form.teacher_id ? Number(form.teacher_id) : null,
-        weekday: Number(form.weekday),
-        period_number: Number(form.period_number),
-        room: form.room.trim() || null,
-      })
+      await createInstitutionTimetableEntry(slug, schoolId, confirmation
+        ? { ...payload, teacher_overlap_confirmation: confirmation } : payload)
+      setOverlapWarning(null)
       setMessage('تم حفظ الحصة على الخادم. جارِ تحديث الجدول…')
       try { await refresh(); setMessage('تم حفظ الحصة وتحديث الجدول.') }
       catch { setMessage('تم حفظ الحصة، لكن تعذر تحديث العرض. اضغط تحديث الجدول للتحقق.') }
       resetFilters()
       setForm((old) => ({ ...old, section_id: '', subject_id: '', teacher_id: '', room: '' }))
-    } catch (err) { setError(err.message) }
-    finally { setBusy(false) }
+    } catch (err) {
+      const detail = err.details
+      if (!confirmation && slug === 'jabalia' && err.status === 409 && detail?.code === 'teacher_overlap_confirmation_required'
+        && detail.overlap && typeof detail.confirmation === 'string') {
+        setOverlapWarning({ payload, detail })
+      } else {
+        setOverlapWarning(null)
+        setError(err.message)
+      }
+    } finally { setBusy(false) }
   }
 
   async function remove(entry) {
@@ -363,6 +381,13 @@ export default function InstitutionTimetablePage() {
             <label>الغرفة (اختياري)<input maxLength="80" value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} /></label>
             <button className="btn" disabled={busy || loading || !canAdd || !years.length || !sections.length || !subjects.length}>إضافة الحصة</button>
           </form>
+          {overlapWarning && <TimetableOverlapDialog
+            overlap={overlapWarning.detail.overlap}
+            dayName={DAYS[ISO_DAYS.indexOf(overlapWarning.detail.overlap.weekday)]}
+            busy={busy}
+            onCancel={() => setOverlapWarning(null)}
+            onConfirm={() => saveLesson(overlapWarning.payload, overlapWarning.detail.confirmation)}
+          />}
         </section>
         <section className="institution-panel">
           <h2>الحصص المدرسية المحفوظة</h2>
@@ -442,6 +467,7 @@ export default function InstitutionTimetablePage() {
                   {dayEntries.map((entry) => <div key={entry.id} className="institution-panel">
                     <b>الحصة {entry.period_number}</b>
                     <p>{entry.grade_name} / {entry.section_name} — {entry.subject_name}{subjectCodes[String(entry.subject_id)] ? ` (${subjectCodes[String(entry.subject_id)]})` : ''}</p>
+                    {entry.intentional_teacher_overlap && <span className="institution-overlap-badge">تداخل مؤكد</span>}
                     <p>المعلم: {entry.teacher_name || 'لم يحدد'}{entry.room ? ` — الغرفة: ${entry.room}` : ''}</p>
                     <button className="btn outline" type="button" disabled={busy} onClick={() => remove(entry)}>حذف الحصة</button>
                   </div>)}
