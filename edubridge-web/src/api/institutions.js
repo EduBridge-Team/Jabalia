@@ -338,6 +338,16 @@ export function updateJabaliaTimetableSettings(slug, schoolId, payload) {
   })
 }
 
+export function fetchJabaliaTermBellPeriods(slug, schoolId, termId) {
+  return request(schoolPath(slug, schoolId, `/timetable-settings/terms/${encodeURIComponent(termId)}`))
+}
+
+export function updateJabaliaTermBellPeriods(slug, schoolId, termId, payload) {
+  return request(schoolPath(slug, schoolId, `/timetable-settings/terms/${encodeURIComponent(termId)}`), {
+    method: 'PUT', includeErrorDetails: true, body: JSON.stringify(payload),
+  })
+}
+
 export function fetchJabaliaSubjectQuotas(slug, schoolId) {
   return request(schoolPath(slug, schoolId, '/subject-quotas'))
 }
