@@ -327,3 +327,20 @@
 .jabalia-student-roster .institution-school-form label { min-width: 0; }
 .jabalia-student-roster input[type="file"] { min-width: 0; max-width: 100%; }
 .jabalia-student-roster-results { display: grid; gap: .45rem; padding-inline-start: 1.3rem; }
+
+/* Keep the inline editor compact inside a saved lesson card. */
+.institution-timetable-page .timetable-lesson-edit { margin-top: .85rem; gap: .75rem; }
+.institution-timetable-page .timetable-lesson-edit > :is(h4, p, .institution-actions, .state) { grid-column: 1 / -1; margin: 0; }
+.institution-timetable-page .timetable-lesson-edit > label { gap: .3rem; min-width: 0; }
+.institution-timetable-page .timetable-lesson-edit :is(select, input) { width: 100%; min-width: 0; }
+.institution-timetable-page .timetable-lesson-edit .state.error {
+  display: block;
+  padding: .65rem .75rem;
+  text-align: start;
+  color: var(--danger-deep);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line));
+  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+}
+@media (max-width: 520px) {
+  .institution-timetable-page .timetable-lesson-edit { grid-template-columns: minmax(0, 1fr); }
+}

@@ -16,20 +16,21 @@ final class JabaliaTimetableOverlap
 
     private const PURPOSE = 'jabalia.teacher-overlap.v1';
 
-    public static function directorGrant(?object $actor, object $org, object $school): ?array
+    public static function directorGrant(?object $actor, object $org, object $school, bool $lock = true): ?array
     {
         if (($actor->role ?? null) !== JabaliaAccountPolicy::DIRECTOR_ROLE || !($actor->id ?? null)
-            || $org->slug !== 'jabalia' || !$org->is_active || !($school->is_active ?? false)
+            || ($org->slug ?? null) !== 'jabalia' || !($org->is_active ?? false) || !($school->is_active ?? false)
             || (int) $school->organization_id !== (int) $org->id || !Schema::hasTable(self::TABLE)) {
             return null;
         }
 
         $membership = DB::table('organization_user')->where('organization_id', $org->id)
             ->where('user_id', $actor->id)->where('is_active', true)
-            ->whereIn('role', config('jabalia.director_membership_roles'))->lockForUpdate()->first();
+            ->whereIn('role', config('jabalia.director_membership_roles'))
+            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
         $appointment = DB::table('school_management_assignments')->where('school_id', $school->id)
             ->where('user_id', $actor->id)->where('role', 'director')->where('starts_at', '<=', now())
-            ->whereNull('ends_at')->lockForUpdate()->first();
+            ->whereNull('ends_at')->when($lock, fn ($query) => $query->lockForUpdate())->first();
 
         return $membership && $appointment ? [
             'actor_id' => (int) $actor->id,

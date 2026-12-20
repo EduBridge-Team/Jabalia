@@ -172,6 +172,7 @@ Route::prefix('/institutions/{organizationSlug}')
         Route::prefix('/schools/{school}/timetable')->whereNumber('school')->group(function () {
             Route::get('/', [InstitutionTimetableController::class, 'index']);
             Route::post('/', [InstitutionTimetableController::class, 'store']);
+            Route::patch('/{entry}', [InstitutionTimetableController::class, 'update'])->whereNumber('entry');
             Route::delete('/{entry}', [InstitutionTimetableController::class, 'destroy'])->whereNumber('entry');
             Route::get('/{entry}/available-substitutes', [InstitutionSubstitutionController::class, 'availableTeachers'])->whereNumber('entry');
             Route::post('/{entry}/substitutions', [InstitutionSubstitutionController::class, 'assign'])->whereNumber('entry');

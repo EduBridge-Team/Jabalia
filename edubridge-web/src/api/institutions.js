@@ -199,6 +199,12 @@ export function createInstitutionTimetableEntry(slug, schoolId, payload) {
   })
 }
 
+export function updateInstitutionTimetableEntry(slug, schoolId, entryId, payload) {
+  return request(schoolPath(slug, schoolId, `/timetable/${entryId}`), {
+    method: 'PATCH', includeErrorDetails: true, body: JSON.stringify(payload),
+  })
+}
+
 export function deleteInstitutionTimetableEntry(slug, schoolId, entryId) {
   return request(schoolPath(slug, schoolId, `/timetable/${entryId}`), { method: 'DELETE' })
 }

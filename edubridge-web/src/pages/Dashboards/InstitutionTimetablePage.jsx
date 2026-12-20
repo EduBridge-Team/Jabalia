@@ -5,13 +5,14 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   fetchInstitutionSchools, fetchInstitutionAcademicOverview, fetchInstitutionParticipants,
-  fetchInstitutionTimetable, createInstitutionTimetableEntry, deleteInstitutionTimetableEntry,
+  fetchInstitutionTimetable, createInstitutionTimetableEntry, updateInstitutionTimetableEntry, deleteInstitutionTimetableEntry,
   fetchJabaliaTimetableSettings, updateJabaliaTimetableSettings,
   fetchJabaliaSubjectQuotas, updateJabaliaSubjectQuota,
 } from '../../api'
 import { useInstitution } from '../../institutionContext'
 import JabaliaTimetableCoveragePanel from '../../components/Institution/JabaliaTimetableCoveragePanel'
 import InstitutionWeeklyGrid from '../../components/Institution/InstitutionWeeklyGrid'
+import TimetableLessonEdit from '../../components/Institution/TimetableLessonEdit'
 import TimetableOverlapDialog from '../../components/Institution/TimetableOverlapDialog'
 import { defaultTimetableTerm, entriesForTerm, termsForYear } from '../../components/Institution/jabaliaTimetableTerms'
 import { saveQuotaWithRefresh } from '../../components/Institution/quotaSaveFeedback'
@@ -37,6 +38,7 @@ export default function InstitutionTimetablePage() {
   const [termId, setTermId] = useState('')
   const [today, setToday] = useState('')
   const [timetableSettings, setTimetableSettings] = useState(null)
+  const [savedTimetableSettings, setSavedTimetableSettings] = useState(null)
   const [subjectQuotas, setSubjectQuotas] = useState([])
   const [quotaForm, setQuotaForm] = useState({ section_id: '', subject_id: '', weekly_periods: '' })
   const [form, setForm] = useState(EMPTY)
@@ -50,6 +52,8 @@ export default function InstitutionTimetablePage() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [overlapWarning, setOverlapWarning] = useState(null)
+  const [editingEntry, setEditingEntry] = useState(null)
+  const [editError, setEditError] = useState('')
 
   useEffect(() => {
     if (!slug) return
@@ -71,8 +75,8 @@ export default function InstitutionTimetablePage() {
     if (!slug || !schoolId) return
     let active = true
     setLoading(true)
-    setOverlapWarning(null)
-    setAcademic(null); setParticipants(null); setEntries([]); setTimetableSettings(null); setSubjectQuotas([])
+    setOverlapWarning(null); setEditingEntry(null); setEditError('')
+    setAcademic(null); setParticipants(null); setEntries([]); setTimetableSettings(null); setSavedTimetableSettings(null); setSubjectQuotas([])
     Promise.allSettled([
       fetchInstitutionAcademicOverview(slug, schoolId),
       fetchInstitutionParticipants(slug, schoolId),
@@ -83,7 +87,7 @@ export default function InstitutionTimetablePage() {
       const [a, p, t, settings, quotas] = results.map(result => result.status === 'fulfilled' ? result.value : null)
       const failures = results.map((result, index) => result.status === 'rejected' ? ['الهيكل الأكاديمي', 'المعلمون', 'الحصص المحفوظة', 'إعدادات الدوام', 'الحصص الأسبوعية'][index] : null).filter(Boolean)
       if (!active) return
-      setAcademic(a); setParticipants(p); setEntries(t?.timetable || []); setTimetableSettings(settings); setSubjectQuotas(quotas?.quotas || [])
+      setAcademic(a); setParticipants(p); setEntries(t?.timetable || []); setTimetableSettings(settings); setSavedTimetableSettings(settings); setSubjectQuotas(quotas?.quotas || [])
       const linkedSection = requestedSection && (a?.sections || []).find((section) => String(section.id) === requestedSection)
       const year = (slug === 'jabalia' && linkedSection && (a?.academic_years || []).find((y) => String(y.id) === String(linkedSection.academic_year_id))) || (a?.academic_years || []).find((y) => y.is_current) || a?.academic_years?.[0]
       setQuotaForm({ section_id: '', subject_id: '', weekly_periods: '' })
@@ -113,7 +117,7 @@ export default function InstitutionTimetablePage() {
 
   async function add(e) {
     e.preventDefault()
-    if (busy || loading || !schoolId || overlapWarning || !canAdd || !selectedSection || !form.subject_id) return
+    if (busy || loading || !schoolId || overlapWarning || editingEntry || !canAdd || !selectedSection || !form.subject_id) return
     const conflict = scopedEntries.find((entry) =>
       String(entry.academic_year_id) === form.academic_year_id &&
       Number(entry.weekday) === Number(form.weekday) &&
@@ -162,6 +166,27 @@ export default function InstitutionTimetablePage() {
     } finally { setBusy(false) }
   }
 
+  async function saveEdit(values) {
+    if (busy || !editingEntry) return
+    setBusy(true); setEditError(''); setError(''); setMessage('')
+    try {
+      await updateInstitutionTimetableEntry(slug, schoolId, editingEntry.id, {
+        ...values, edit_version: editingEntry.edit_version,
+      })
+      setEditingEntry(null)
+      try { await refresh(); setMessage('تم تعديل الحصة وتحديث الجدول.') }
+      catch { setMessage('تم تعديل الحصة، لكن تعذر تحديث العرض. حدّث الجدول للتحقق من النتيجة.') }
+    } catch (err) {
+      if (err.details?.code === 'timetable_edit_stale' || err.status === 404) {
+        setEditingEntry(null)
+        try { await refresh(); setError('تغيّرت الحصة. راجع الجدول المحدّث ثم افتح التعديل من جديد.') }
+        catch { setError('تغيّرت الحصة. حدّث الجدول قبل فتح التعديل من جديد.') }
+      } else {
+        setEditError(err.message)
+      }
+    } finally { setBusy(false) }
+  }
+
   async function remove(entry) {
     if (busy || !window.confirm('هل تريد حذف هذه الحصة من الجدول؟')) return
     setBusy(true); setError(''); setMessage('')
@@ -182,6 +207,7 @@ export default function InstitutionTimetablePage() {
     try {
       const saved = await updateJabaliaTimetableSettings(slug, schoolId, timetableSettings)
       setTimetableSettings(saved.settings || timetableSettings)
+      setSavedTimetableSettings(saved.settings || timetableSettings)
       setMessage('تم حفظ مواعيد الدوام على الخادم.')
     } catch (err) { setError(err.message) }
     finally { setBusy(false) }
@@ -210,7 +236,7 @@ export default function InstitutionTimetablePage() {
 
   const changeSchool = (event) => {
     if (busy) return
-    setAcademic(null); setSchoolId(event.target.value); setOverlapWarning(null)
+    setAcademic(null); setSchoolId(event.target.value); setOverlapWarning(null); setEditingEntry(null)
     setFilterYear(''); setFilterSection(''); setFilterTeacher(''); setFilterSubject(''); setFilterDay('')
     setMessage(''); setError('')
   }
@@ -224,6 +250,7 @@ export default function InstitutionTimetablePage() {
   const canAdd = slug !== 'jabalia' || !selectableTerms.length || Boolean(termId)
   const hasLegacy = entriesForTerm(entries, form.academic_year_id, '').length > 0
   const selectYear = (yearId) => {
+    setEditingEntry(null)
     setForm((old) => ({ ...old, academic_year_id: yearId, section_id: '', teacher_id: '' }))
     setTermId(defaultTimetableTerm(terms, entries, yearId, today))
     setFilterSection(''); setMessage(''); setError('')
@@ -294,7 +321,7 @@ export default function InstitutionTimetablePage() {
             </label>
             <label>الفصل الدراسي
               <select aria-label="الفصل الدراسي" value={termId} disabled={busy || loading || !selectableTerms.length}
-                onChange={(event) => { setTermId(event.target.value); setMessage(''); setError('') }}>
+                onChange={(event) => { setTermId(event.target.value); setEditingEntry(null); setMessage(''); setError('') }}>
                 {(!selectableTerms.length || hasLegacy) && <option value="">{hasLegacy ? 'حصص غير مرتبطة بفصل' : 'لا توجد فصول دراسية'}</option>}
                 {selectableTerms.map((term) => <option key={term.id} value={term.id}>{term.name}</option>)}
               </select>
@@ -403,7 +430,7 @@ export default function InstitutionTimetablePage() {
             </label>
             <label>رقم الحصة<input type="number" required min="1" max={timetableSettings?.periods?.length || 20} value={form.period_number} onChange={(e) => setForm({ ...form, period_number: e.target.value })} /></label>
             <label>الغرفة (اختياري)<input maxLength="80" value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} /></label>
-            <button className="btn" disabled={busy || loading || !canAdd || !years.length || !selectedSection || !subjects.length}>إضافة الحصة</button>
+            <button className="btn" disabled={busy || loading || Boolean(editingEntry) || !canAdd || !years.length || !selectedSection || !subjects.length}>إضافة الحصة</button>
           </form>
           {overlapWarning && <TimetableOverlapDialog
             overlap={overlapWarning.detail.overlap}
@@ -416,40 +443,40 @@ export default function InstitutionTimetablePage() {
         <section className="institution-panel">
           <h2>الحصص المدرسية المحفوظة</h2>
           <p>تُقرأ الحصص من قاعدة البيانات. اختر اليوم أو الشعبة لمراجعة النتيجة بعد الإضافة.</p>
-          <button type="button" className="btn outline" disabled={loading || busy} onClick={refreshManually}>تحديث الجدول من الخادم</button>
+          <button type="button" className="btn outline" disabled={loading || busy || Boolean(editingEntry)} onClick={refreshManually}>تحديث الجدول من الخادم</button>
           <div className="academic-setup-summary" aria-label="ملخص الجدول حسب الفلاتر">
             <span>الحصص: <b>{filtered.length}</b></span>
             <span>المعلمون: <b>{distinctTeachers}</b></span>
             <span>الشعب: <b>{distinctSections}</b></span>
             <span>المواد: <b>{distinctSubjects}</b></span>
           </div>
-          {hasFilters && <button className="btn outline" type="button" onClick={resetFilters}>مسح فلاتر الجدول</button>}
+          {hasFilters && <button className="btn outline" type="button" disabled={Boolean(editingEntry)} onClick={resetFilters}>مسح فلاتر الجدول</button>}
           {slug !== 'jabalia' && <label>تصفية حسب السنة الدراسية
             <select value={filterYear} onChange={(e) => { setFilterYear(e.target.value); setFilterSection('') }}>
               <option value="">جميع السنوات الدراسية</option>
               {years.map((year) => <option key={year.id} value={year.id}>{year.name}</option>)}
             </select>
           </label>}
-          {slug === 'jabalia' ? <JabaliaSectionChoice rows={sections} value={filterSection} onChange={(event) => setFilterSection(event.target.value)} filter /> : <label>تصفية حسب الشعبة
+          {slug === 'jabalia' ? <JabaliaSectionChoice rows={sections} value={filterSection} onChange={(event) => setFilterSection(event.target.value)} disabled={Boolean(editingEntry)} filter /> : <label>تصفية حسب الشعبة
             <select value={filterSection} onChange={(e) => setFilterSection(e.target.value)}>
               <option value="">جميع الشعب</option>
               {(academic.sections || []).filter((s) => slug === 'jabalia' ? String(s.academic_year_id) === form.academic_year_id : !filterYear || String(s.academic_year_id) === filterYear).map((s) => <option key={s.id} value={s.id}>{s.grade_name} — {s.name}</option>)}
             </select>
           </label>}
           <label>تصفية حسب المعلم
-            <select value={filterTeacher} onChange={(e) => setFilterTeacher(e.target.value)}>
+            <select disabled={Boolean(editingEntry)} value={filterTeacher} onChange={(e) => setFilterTeacher(e.target.value)}>
               <option value="">جميع المعلمين</option>
               {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}
             </select>
           </label>
           <label>تصفية حسب المادة
-            <select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)}>
+            <select disabled={Boolean(editingEntry)} value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)}>
               <option value="">جميع المواد</option>
               {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}{subject.code ? ` — ${subject.code}` : ''}</option>)}
             </select>
           </label>
           <label>تصفية حسب اليوم
-            <select value={filterDay} onChange={(e) => setFilterDay(e.target.value)}>
+            <select disabled={Boolean(editingEntry)} value={filterDay} onChange={(e) => setFilterDay(e.target.value)}>
               <option value="">جميع الأيام</option>
               {DAYS.map((day, i) => <option key={day} value={ISO_DAYS[i]}>{day}</option>)}
             </select>
@@ -493,7 +520,15 @@ export default function InstitutionTimetablePage() {
                     <p>{entry.grade_name} / {entry.section_name} — {entry.subject_name}{subjectCodes[String(entry.subject_id)] ? ` (${subjectCodes[String(entry.subject_id)]})` : ''}</p>
                     {entry.intentional_teacher_overlap && <span className="institution-overlap-badge">تداخل مؤكد</span>}
                     <p>المعلم: {entry.teacher_name || 'لم يحدد'}{entry.room ? ` — الغرفة: ${entry.room}` : ''}</p>
-                    <button className="btn outline" type="button" disabled={busy} onClick={() => remove(entry)}>حذف الحصة</button>
+                    {editingEntry?.id === entry.id ? <TimetableLessonEdit
+                      key={entry.id} entry={editingEntry} subjects={subjects} teachers={teachers} assignments={assignments}
+                      days={DAYS} weekdays={ISO_DAYS} settings={savedTimetableSettings} busy={busy} error={editError}
+                      onCancel={() => { setEditingEntry(null); setEditError('') }} onSave={saveEdit}
+                    /> : <div className="institution-actions">
+                      {entry.edit_version && savedTimetableSettings && <button className="btn outline" type="button" disabled={busy || Boolean(editingEntry)}
+                        onClick={() => { setEditingEntry(entry); setEditError(''); setError(''); setMessage('') }}>تعديل الحصة</button>}
+                      <button className="btn outline" type="button" disabled={busy || Boolean(editingEntry)} onClick={() => remove(entry)}>حذف الحصة</button>
+                    </div>}
                   </div>)}
                 </div>
               </section>

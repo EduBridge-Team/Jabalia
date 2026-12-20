@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\JabaliaTimetableScope;
+use App\Support\JabaliaTimetableVersion;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -132,6 +133,27 @@ class InstitutionSubstitutionController extends Controller
             return response()->json(['error' => 'الحصة غير موجودة في جدول هذا التاريخ'], 404);
         }
 
+        if ($organizationSlug === 'jabalia') {
+            $organization = $request->attributes->get('organization');
+            return DB::transaction(function () use ($request, $organizationSlug, $school, $entry, $data, $slot, $organization) {
+                // Match the lesson edit lock order. Re-read after waiting, so a
+                // substitution requested against a concurrently changed entry
+                // cannot be written against the new subject, teacher or day.
+                DB::table('organizations')->where('id', $organization->id)->lockForUpdate()->first();
+                DB::table('schools')->where('id', $school)->where('organization_id', $organization->id)->lockForUpdate()->first();
+                DB::table('timetable_entries')->where('school_id', $school)->where('id', $entry)->lockForUpdate()->first();
+                $current = $this->entriesForDate($organizationSlug, $school, $data['class_date'])->where('t.id', $entry)->first();
+                if (!$current || JabaliaTimetableVersion::of($current) !== JabaliaTimetableVersion::of($slot)) {
+                    return response()->json(['code' => 'substitution_lesson_changed', 'error' => 'تغيّرت الحصة. حدّث الجدول قبل تعيين البديل.'], 409);
+                }
+                return $this->assignToSlot($request, $organizationSlug, $school, $entry, $data, $current);
+            }, 3);
+        }
+        return $this->assignToSlot($request, $organizationSlug, $school, $entry, $data, $slot);
+    }
+
+    private function assignToSlot(Request $request, string $organizationSlug, int $school, int $entry, array $data, object $slot): JsonResponse
+    {
         if (!$this->teacherWithinOrganization($request, (int) $data['substitute_teacher_id'])) {
             return response()->json(['error' => 'المعلم البديل لا يتبع هذه المؤسسة'], 422);
         }

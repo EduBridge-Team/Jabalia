@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\InstitutionAttendanceController;
 use App\Http\Controllers\InstitutionTimetableController;
 use App\Http\Controllers\InstitutionSubstitutionController;
+use App\Support\JabaliaTimetableVersion;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -84,7 +85,7 @@ class InstitutionTimetableAttendanceTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['jabalia_timetable_overlap_events','school_management_assignments','class_substitutions','teacher_absences','jabalia_school_timetable_settings','jabalia_attendance_change_events','jabalia_school_closure_days','teacher_assignments','timetable_entries','academic_terms','attendance_records','attendance_sessions','notifications','child_parent','student_enrollments','children','subjects','sections','grades','academic_years','schools','institution_internal_identities','organization_user','users','organizations'] as $table) {
+        foreach (['jabalia_teaching_submissions','jabalia_section_subject_quotas','jabalia_timetable_overlap_events','school_management_assignments','class_substitutions','teacher_absences','jabalia_school_timetable_settings','jabalia_attendance_change_events','jabalia_school_closure_days','teacher_assignments','timetable_entries','academic_terms','attendance_records','attendance_sessions','notifications','child_parent','student_enrollments','children','subjects','sections','grades','academic_years','schools','institution_internal_identities','organization_user','users','organizations'] as $table) {
             Schema::dropIfExists($table);
         }
         parent::tearDown();
@@ -229,13 +230,116 @@ class InstitutionTimetableAttendanceTest extends TestCase
         $this->postJson($url, $lesson)->assertUnauthorized();
         $this->withToken(\App\Support\AuthCredentials::issue(DB::table('users')->find(10), $secret))
             ->postJson($url, $lesson)->assertForbidden();
-        $this->withToken(\App\Support\AuthCredentials::issue(DB::table('users')->find(30), $secret))
-            ->postJson($url, $lesson)->assertCreated();
+        $item = $this->withToken(\App\Support\AuthCredentials::issue(DB::table('users')->find(30), $secret))
+            ->postJson($url, $lesson)->assertCreated()->json('timetable_entry.id');
+        $version = $this->getJson($url.'?include_history=1')->assertOk()->json('timetable.0.edit_version');
+        $patch = ['subject_id' => 1, 'teacher_id' => 10, 'weekday' => 7, 'period_number' => 3,
+            'room' => 'Synthetic room', 'edit_version' => $version];
+        $this->patchJson($url.'/'.$item, [...$patch, 'section_id' => 2])->assertUnprocessable();
+        $this->patchJson($url.'/'.$item, $patch)->assertOk()->assertJsonPath('timetable_entry.id', $item);
         $lesson['section_id'] = 2;
         $warning = $this->postJson($url, $lesson)->assertConflict()
             ->assertJsonPath('code', 'teacher_overlap_confirmation_required');
         $this->postJson($url, [...$lesson, 'teacher_overlap_confirmation' => $warning->json('confirmation')])
             ->assertCreated()->assertJsonPath('timetable_entry.intentional_teacher_overlap', true);
+    }
+
+    public function test_appointed_director_updates_same_lesson_and_rejects_stale_state_even_in_same_second(): void
+    {
+        $entry = $this->editFixture();
+        Schema::create('jabalia_section_subject_quotas', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('section_id'); $t->unsignedBigInteger('subject_id'); $t->integer('weekly_periods');
+        });
+        DB::table('jabalia_section_subject_quotas')->insert(['section_id' => 1, 'subject_id' => 1, 'weekly_periods' => 1]);
+        $index = $this->directorOverlapRequest([]);
+        $index->attributes->set('organization', DB::table('organizations')->find(1));
+        $index->query->set('include_history', '1');
+        $listed = app(InstitutionTimetableController::class)->index($index, 'jabalia', 1)->getData(true)['timetable'][0];
+        $this->assertSame(JabaliaTimetableVersion::of($entry), $listed['edit_version']);
+        $index->attributes->set('jwt_user', (object) ['id' => 20, 'role' => 'institution']);
+        $this->assertArrayNotHasKey('edit_version', app(InstitutionTimetableController::class)->index($index, 'jabalia', 1)->getData(true)['timetable'][0]);
+
+        $edit = $this->editLesson($entry, ['period_number' => 2, 'room' => 'Room 2']);
+        $this->assertSame(200, $edit->status());
+        $stored = DB::table('timetable_entries')->find($entry->id);
+        $this->assertSame(1, DB::table('timetable_entries')->count());
+        $this->assertSame($entry->id, $stored->id);
+        $this->assertSame($entry->academic_term_id, $stored->academic_term_id);
+        $this->assertSame($entry->section_id, $stored->section_id);
+        $this->assertSame($entry->created_at, $stored->created_at);
+        $this->assertSame($entry->updated_at, $stored->updated_at);
+        $this->assertSame('09:10', substr($stored->starts_at, 0, 5));
+        $this->assertSame(2, (int) $stored->period_number);
+        $this->assertSame('timetable_edit_stale', $this->editLesson($entry, ['room' => 'Old edit'])->getData(true)['code']);
+        $this->assertSame('Room 2', DB::table('timetable_entries')->find($entry->id)->room);
+    }
+
+    public function test_edit_refuses_unauthorized_archived_and_legacy_lessons(): void
+    {
+        $entry = $this->editFixture();
+        $this->assertSame(403, $this->editLesson($entry, ['room' => 'No'], 20)->status());
+        $this->assertSame(404, $this->editLesson($entry, [], 30, 'other')->status());
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2027-01-20 12:00:00', 'Asia/Hebron'));
+        $this->assertSame(409, $this->editLesson($entry, ['room' => 'No'])->status());
+        DB::table('timetable_entries')->where('id', $entry->id)->update(['academic_term_id' => null]);
+        $legacy = DB::table('timetable_entries')->find($entry->id);
+        $this->assertSame(409, $this->editLesson($legacy, ['room' => 'No'])->status());
+        $this->assertNull(DB::table('timetable_entries')->find($entry->id)->room);
+    }
+
+    public function test_edit_refuses_substitutions_and_submitted_prep_without_breaking_links(): void
+    {
+        $entry = $this->editFixture();
+        DB::table('class_substitutions')->insert([
+            'timetable_entry_id' => $entry->id, 'substitute_teacher_id' => 20,
+            'class_date' => '2026-12-20', 'status' => 'assigned', 'notes' => 'fixture',
+        ]);
+        $this->assertSame('timetable_edit_linked', $this->editLesson($entry, ['room' => 'Other'])->getData(true)['code']);
+        $this->assertDatabaseHas('class_substitutions', ['timetable_entry_id' => $entry->id, 'notes' => 'fixture']);
+        DB::table('class_substitutions')->delete();
+        DB::table('jabalia_teaching_submissions')->insert([
+            'timetable_entry_id' => $entry->id, 'organization_id' => 1, 'school_id' => 1,
+            'teacher_id' => 10, 'section_id' => 1, 'subject_id' => 1, 'kind' => 'lesson_prep',
+            'title' => 'Synthetic linked prep', 'content' => 'Keep',
+        ]);
+        $this->assertSame('timetable_edit_linked', $this->editLesson($entry, ['room' => 'Other'])->getData(true)['code']);
+        $this->assertDatabaseHas('jabalia_teaching_submissions', ['timetable_entry_id' => $entry->id, 'content' => 'Keep']);
+        $this->assertNull(DB::table('timetable_entries')->find($entry->id)->room);
+    }
+
+    public function test_edit_keeps_assignment_conflicts_slot_rules_and_confirmed_pairs(): void
+    {
+        $entry = $this->editFixture();
+        $other = $this->saveTermLesson(2, ['weekday' => 1, 'room' => 'Room 1', 'teacher_id' => null]);
+        $this->assertSame(201, $other->status());
+        $this->assertSame(409, $this->editLesson($entry, ['weekday' => 1, 'room' => 'Room 1'])->status());
+        $this->assertSame(422, $this->editLesson($entry, ['weekday' => 5])->status());
+        $this->assertSame(422, $this->editLesson($entry, ['period_number' => 6])->status());
+        DB::table('subjects')->insert(['id' => 2, 'school_id' => 1, 'name' => 'Synthetic second subject']);
+        $this->assertSame(422, $this->editLesson($entry, ['subject_id' => 2])->status());
+        $warning = $this->saveTermLesson(2)->getData(true)['confirmation'];
+        $this->assertSame(201, $this->saveTermLesson(2, ['teacher_overlap_confirmation' => $warning])->status());
+        $this->assertSame(409, $this->editLesson($entry, ['period_number' => 2])->status());
+        $this->assertSame(3, DB::table('timetable_entries')->count());
+        $this->assertSame(1, DB::table('jabalia_timetable_overlap_events')->count());
+    }
+
+    private function editFixture(): object
+    {
+        $this->enableTeacherOverlap();
+        $created = $this->saveTermLesson(1);
+        $this->assertSame(201, $created->status());
+        return DB::table('timetable_entries')->find($created->getData(true)['timetable_entry']['id']);
+    }
+
+    private function editLesson(object $entry, array $changes, int $actor = 30, string $slug = 'jabalia'): \Illuminate\Http\JsonResponse
+    {
+        $request = $this->directorOverlapRequest(array_replace([
+            'subject_id' => $entry->subject_id, 'teacher_id' => $entry->teacher_id,
+            'weekday' => $entry->weekday, 'period_number' => $entry->period_number,
+            'room' => $entry->room, 'edit_version' => JabaliaTimetableVersion::of($entry),
+        ], $changes), $actor);
+        return app(InstitutionTimetableController::class)->update($request, $slug, 1, $entry->id);
     }
 
     private function enableTeacherOverlap(): void
@@ -247,6 +351,7 @@ class InstitutionTimetableAttendanceTest extends TestCase
             $t->string('role'); $t->timestamp('starts_at'); $t->timestamp('ends_at')->nullable();
         });
         (require database_path('migrations/2026_12_20_000000_create_jabalia_timetable_overlap_events.php'))->up();
+        (require database_path('migrations/2026_12_19_210000_create_jabalia_teaching_submissions.php'))->up();
         $this->addTimetableTerms();
         DB::table('sections')->insert(['id' => 4, 'grade_id' => 1, 'academic_year_id' => 1, 'name' => 'C']);
         DB::table('teacher_assignments')->insert(['section_id' => 4, 'subject_id' => 1, 'teacher_id' => 10]);
