@@ -308,3 +308,13 @@
   font-size: .8rem;
   font-weight: 700;
 }
+
+.jabalia-fixed-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: center;
+  gap: .25rem;
+  margin-block: .35rem;
+}
+
+.jabalia-fixed-choice span { color: var(--muted, #51627a); }
