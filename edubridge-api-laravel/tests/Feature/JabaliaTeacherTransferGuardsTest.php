@@ -29,9 +29,12 @@ class JabaliaTeacherTransferGuardsTest extends TestCase
             $t->string('status')->default('active'); $t->date('starts_on')->nullable(); $t->date('ends_on')->nullable();
             $t->timestamps();
         });
+        Schema::create('academic_years', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('school_id'); $t->date('ends_on'); });
+        Schema::create('academic_terms', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('academic_year_id'); $t->date('ends_on'); });
         Schema::create('timetable_entries', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('section_id');
             $t->unsignedBigInteger('subject_id'); $t->unsignedBigInteger('teacher_id');
+            $t->unsignedBigInteger('academic_year_id')->nullable(); $t->unsignedBigInteger('academic_term_id')->nullable();
         });
         Schema::create('jabalia_teacher_assignment_history', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('organization_id'); $t->unsignedBigInteger('school_id');
@@ -57,7 +60,7 @@ class JabaliaTeacherTransferGuardsTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['jabalia_teacher_school_transfers','jabalia_teacher_assignment_history','timetable_entries',
+        foreach (['jabalia_teacher_school_transfers','jabalia_teacher_assignment_history','timetable_entries','academic_terms','academic_years',
             'teacher_assignments','subjects','sections','grades','organization_user','users','schools','organizations'] as $table) {
             Schema::dropIfExists($table);
         }
