@@ -1,3 +1,4 @@
+import { changedConfirmedMarks } from '../src/components/Institution/attendanceCorrections.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -16,13 +17,13 @@ test('Jabalia homeroom UI is teacher-scoped and never sends arbitrary school or 
   assert.match(source, /item\.confirmed \? 'تم تأكيد الحالة'/)
   assert.match(source, /method: 'PUT'/)
   assert.match(source, /method: 'POST'/)
-  assert.match(source, /records: rows\.map/)
+  assert.match(source, /records: canCorrect \? corrections : rows\.map/)
   assert.doesNotMatch(source, /teacher_id:|school_id:|close_session:|storage_path|medical_report/)
   assert.match(teacher, /<JabaliaHomeroomAttendancePanel \/>/)
 })
 
 
-test('Jabalia homeroom UI honors server can_start and can_mark on closed or off-school days', () => {
+test('Jabalia homeroom UI honors server can_start and can_mark on ordinary attendance and correction days', () => {
   const source = readFileSync(new URL(
     '../src/components/Teacher/JabaliaHomeroomAttendancePanel.jsx', import.meta.url
   ), 'utf8')
@@ -32,5 +33,15 @@ test('Jabalia homeroom UI honors server can_start and can_mark on closed or off-
   assert.match(source, /!session && canStart && <button/)
   assert.match(source, /canMark && session\.status === 'open'/)
   assert.match(source, /!canMark \|\| session\.status !== 'open'/)
-  assert.match(source, /unavailableReason && <p role="status"/)
+  assert.match(source, /unavailableReason && !canCorrect && <p role="status"/)
+  assert.match(source, /setCanCorrect\(Boolean\(data\.can_correct\)\)/)
+})
+
+
+test('correction payload only sends changed, confirmed statuses with their previous values', () => {
+  assert.deepEqual(changedConfirmedMarks([
+    { child_id: 1, status: 'late', previous_status: 'present', confirmed: true, note: 'private' },
+    { child_id: 2, status: 'present', previous_status: 'present', confirmed: true },
+    { child_id: 3, status: 'absent', previous_status: 'present', confirmed: false },
+  ]), [{ child_id: 1, status: 'late', previous_status: 'present' }])
 })

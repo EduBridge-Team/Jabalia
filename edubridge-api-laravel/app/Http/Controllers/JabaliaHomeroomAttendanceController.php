@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\JabaliaAttendanceAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -98,7 +99,7 @@ class JabaliaHomeroomAttendanceController extends Controller
                 'g.name as grade_name', 'sch.id as school_id', 'sch.name as school_name'])
             ->get();
 
-        return response()->json(['sections' => $sections, 'today' => $this->today()]);
+        return response()->json(['sections' => $sections, 'today' => $this->today(), 'earliest_date' => JabaliaAttendanceAccess::firstTeacherDate()]);
     }
 
     public function show(Request $request, string $organizationSlug, int $section): JsonResponse
@@ -107,11 +108,10 @@ class JabaliaHomeroomAttendanceController extends Controller
         if (!$row) return response()->json(['error' => 'Not found'], 404);
 
         $date = $this->date($request);
-        // Teachers can inspect recent class rolls, but can only create/mark
-        // today's daily roll. No historical editing or medical data access.
+        // Keep the existing recent-roll visibility limit.
         $asDate = CarbonImmutable::createFromFormat('!Y-m-d', $date, 'Asia/Hebron');
         if ($asDate->isAfter(CarbonImmutable::today('Asia/Hebron'))
-            || $asDate->isBefore(CarbonImmutable::today('Asia/Hebron')->subDays(30))) {
+            || $date < JabaliaAttendanceAccess::firstTeacherDate()) {
             return response()->json(['error' => 'التاريخ خارج فترة العرض المسموحة'], 422);
         }
         $unavailableReason = $this->attendanceBlocker((int) $row->school_id, $date);
@@ -123,7 +123,7 @@ class JabaliaHomeroomAttendanceController extends Controller
             return response()->json([
                 'section' => $row, 'date' => $date, 'session' => null,
                 'records' => [], 'can_start' => $isEditableDay,
-                'can_mark' => false, 'unavailable_reason' => $unavailableReason,
+                'can_mark' => false, 'can_correct' => false, 'unavailable_reason' => $unavailableReason,
             ]);
         }
 
@@ -151,6 +151,7 @@ class JabaliaHomeroomAttendanceController extends Controller
             'records' => $records,
             'can_start' => false,
             'can_mark' => $isEditableDay && $session->status === 'open',
+            'can_correct' => JabaliaAttendanceAccess::correctionDay($session),
             'unavailable_reason' => $unavailableReason,
         ]);
     }

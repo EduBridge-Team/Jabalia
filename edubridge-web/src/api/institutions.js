@@ -86,8 +86,9 @@ export function enrollInstitutionStudent(slug, schoolId, payload) {
   })
 }
 
-export function fetchInstitutionAttendance(slug, schoolId) {
-  return request(schoolPath(slug, schoolId, '/attendance'))
+export function fetchInstitutionAttendance(slug, schoolId, date = '') {
+  const suffix = date ? `?${new URLSearchParams({ date })}` : ''
+  return request(schoolPath(slug, schoolId, `/attendance${suffix}`))
 }
 
 export function fetchInstitutionTimetable(slug, schoolId, { includeHistory = false } = {}) {
@@ -173,6 +174,12 @@ export function fetchInstitutionAttendanceSession(slug, schoolId, sessionId) {
 export function markInstitutionAttendance(slug, schoolId, sessionId, payload) {
   return request(schoolPath(slug, schoolId, `/attendance/${sessionId}/records`), {
     method: 'PUT', body: JSON.stringify(payload),
+  })
+}
+
+export function correctJabaliaAttendance(slug, schoolId, sessionId, records) {
+  return request(schoolPath(slug, schoolId, `/attendance/${sessionId}/corrections`), {
+    method: 'PUT', body: JSON.stringify({ records }),
   })
 }
 

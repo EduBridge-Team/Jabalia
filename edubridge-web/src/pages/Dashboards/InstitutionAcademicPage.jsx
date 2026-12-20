@@ -1,3 +1,4 @@
+import JabaliaHomeroomAppointments from '../../components/Institution/JabaliaHomeroomAppointments'
 import JabaliaSchoolChoice from '../../components/Institution/JabaliaSchoolChoice'
 import { choiceId, jabaliaSchoolOptions } from '../../components/Institution/jabaliaChoices'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -130,6 +131,7 @@ export default function InstitutionAcademicPage({ settings = false }) {
               </section>
             </div>}
 
+            {settings && slug === 'jabalia' && <JabaliaHomeroomAppointments key={schoolId} schoolId={schoolId} />}
             {(!settings && slug === 'jabalia') ? <p><Link className="btn outline" to="/institution/settings">إعدادات المدرسة</Link></p> : <InstitutionAcademicSetup
               slug={slug}
               schoolId={schoolId}
