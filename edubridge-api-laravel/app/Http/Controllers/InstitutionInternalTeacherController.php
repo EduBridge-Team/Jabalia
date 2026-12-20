@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\JabaliaAccountPolicy;
+use App\Support\SchoolAdministration;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -109,6 +111,8 @@ class InstitutionInternalTeacherController extends Controller
         }
 
         try {
+            // Check before provisioning so a capability check cannot fail after commit.
+            $canExport = $this->canExportCreatedCredentials($request, $org, $actor);
             $results = DB::transaction(function () use ($org, $actor, $accounts, $usernames, $names) {
                 // Serialize provisioning on the organization row. Once reserved, a
                 // namespace is immutable even if the public URL slug changes.
@@ -175,7 +179,8 @@ class InstitutionInternalTeacherController extends Controller
                 'internal_domain' => explode('@', $results[0]['login_identifier'])[1],
                 'created' => count($results),
                 'accounts' => $results,
-            ], 201);
+                'credential_export_allowed' => $canExport && isset($results[0]['temporary_password']),
+            ], 201)->header('Cache-Control', 'private, no-store');
         } catch (\DomainException $e) {
             return response()->json(['error' => $e->getMessage()], 409);
         } catch (QueryException $e) {
@@ -184,6 +189,21 @@ class InstitutionInternalTeacherController extends Controller
             }
             throw $e;
         }
+    }
+
+    private function canExportCreatedCredentials(Request $request, object $organization, object $actor): bool
+    {
+        if (($organization->slug ?? null) !== config('jabalia.organization_slug')
+            || ($actor->role ?? null) !== JabaliaAccountPolicy::DIRECTOR_ROLE
+            || !Schema::hasTable('school_management_assignments')) {
+            return false;
+        }
+
+        $school = SchoolAdministration::directorSchool($request);
+
+        return $school && (int) $school->organization_id === (int) $organization->id
+            && DB::table('school_management_assignments')->where('school_id', $school->id)->where('user_id', $actor->id)
+                ->where('role', 'director')->whereNull('ends_at')->where('starts_at', '<=', now())->exists();
     }
 
     private function takenUsernames(int $organization, string $domain, array $usernames): array
@@ -267,7 +287,7 @@ class InstitutionInternalTeacherController extends Controller
 
             $response = ['identity_id' => $identity, 'must_change_password' => true];
             if ($generated) $response['temporary_password'] = $password;
-            return response()->json($response);
+            return response()->json($response)->header('Cache-Control', 'private, no-store');
         }, 3);
     }
 
