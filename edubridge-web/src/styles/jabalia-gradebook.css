@@ -1,0 +1,27 @@
+.jabalia-gradebook .jabalia-marks-grid, .jabalia-mark-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+.jabalia-gradebook .jabalia-marks-editor { display: grid; gap: .75rem; }
+.jabalia-gradebook .jabalia-marks-editor > button { justify-self: start; }
+.jabalia-gradebook .jabalia-mark-card {
+  min-inline-size: 0;
+  padding: .85rem;
+  border: 1px solid var(--border, #d8dee8);
+  border-radius: .9rem;
+  color: inherit;
+}
+.jabalia-gradebook .jabalia-mark-card legend { font-weight: 700; padding-inline: .4rem; }
+.jabalia-gradebook .jabalia-mark-card :is(label, dl) { margin: 0; }
+.jabalia-gradebook .jabalia-mark-card dl > div { display: flex; justify-content: space-between; gap: .5rem; }
+.jabalia-gradebook .jabalia-mark-card dd { margin: 0; text-align: start; }
+.jabalia-gradebook .jabalia-mark-card input { text-align: center; }
+.jabalia-gradebook .jabalia-marks-filters { margin-block-end: 1rem; }
+@media (max-width: 700px) { .jabalia-gradebook .jabalia-marks-grid { grid-template-columns: 1fr; } }
+.jabalia-gradebook .jabalia-marks-editor > .state {
+  min-height: auto;
+  margin-block: .25rem;
+  padding: .65rem .85rem;
+  text-align: start;
+}
