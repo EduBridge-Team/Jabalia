@@ -10,6 +10,148 @@ use Tests\TestCase;
 
 class JabaliaPostgresOrganizationLockTest extends TestCase
 {
+    public function test_saved_lesson_edit_and_substitution_serialize_in_both_orders(): void
+    {
+        if (DB::getDriverName() !== 'pgsql') {
+            $this->markTestSkipped('Requires PostgreSQL.');
+        }
+        Artisan::call('migrate:fresh', ['--force' => true]);
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-20 12:00:00', 'Asia/Hebron'));
+        $org = DB::table('organizations')->insertGetId(['name' => 'Synthetic school', 'slug' => 'jabalia', 'is_active' => true]);
+        $school = DB::table('schools')->insertGetId(['organization_id' => $org, 'name' => 'Synthetic school', 'slug' => 'fixture', 'is_active' => true]);
+        $year = DB::table('academic_years')->insertGetId([
+            'school_id' => $school, 'name' => '2026/27', 'starts_on' => '2026-09-01', 'ends_on' => '2027-06-30', 'is_current' => true,
+        ]);
+        $term = DB::table('academic_terms')->insertGetId([
+            'academic_year_id' => $year, 'name' => 'First term', 'position' => 1, 'starts_on' => '2026-09-01', 'ends_on' => '2027-01-19',
+        ]);
+        $grade = DB::table('grades')->insertGetId(['school_id' => $school, 'name' => 'Fixture grade']);
+        $section = DB::table('sections')->insertGetId(['grade_id' => $grade, 'academic_year_id' => $year, 'name' => 'A']);
+        $subject = DB::table('subjects')->insertGetId(['school_id' => $school, 'name' => 'Fixture subject']);
+        $users = [];
+        foreach (['director' => 'institution', 'regular' => 'teacher', 'substitute' => 'teacher'] as $name => $role) {
+            $users[$name] = DB::table('users')->insertGetId([
+                'name' => 'Fixture '.$name, 'email' => $name.'-fixture@example.test', 'password' => 'unused', 'role' => $role,
+            ]);
+            DB::table('organization_user')->insert([
+                'organization_id' => $org, 'user_id' => $users[$name], 'role' => $role === 'institution' ? 'owner' : 'teacher', 'is_active' => true,
+            ]);
+        }
+        DB::table('school_management_assignments')->insert([
+            'school_id' => $school, 'user_id' => $users['director'], 'role' => 'director', 'starts_at' => now()->subDay(),
+        ]);
+        DB::table('teacher_assignments')->insert(['section_id' => $section, 'subject_id' => $subject, 'teacher_id' => $users['regular']]);
+        $entry = DB::table('timetable_entries')->insertGetId([
+            'school_id' => $school, 'academic_year_id' => $year, 'academic_term_id' => $term, 'section_id' => $section,
+            'subject_id' => $subject, 'teacher_id' => $users['regular'], 'weekday' => 7, 'period_number' => 1,
+            'starts_at' => '08:30', 'ends_at' => '09:10', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $organization = DB::table('organizations')->find($org);
+        $parentRequest = function (array $data) use ($organization, $users) {
+            $request = \Illuminate\Http\Request::create('/', 'POST', $data);
+            $request->attributes->set('organization', $organization);
+            $request->attributes->set('jwt_user', (object) ['id' => $users['director'], 'role' => 'institution']);
+            return $request;
+        };
+        $substitution = ['class_date' => '2026-12-20', 'substitute_teacher_id' => $users['substitute']];
+        $edit = ['subject_id' => $subject, 'teacher_id' => $users['regular'], 'weekday' => 7, 'period_number' => 1,
+            'room' => 'First edit', 'edit_version' => \App\Support\JabaliaTimetableVersion::of(DB::table('timetable_entries')->find($entry))];
+
+        // Parent owns the write lock; child reads the old recurrence before
+        // blocking inside the real substitution controller. Only then edit it.
+        DB::beginTransaction();
+        $child = null;
+        try {
+            DB::table('organizations')->where('id', $org)->lockForUpdate()->first();
+            $child = $this->waitingLessonWriter('substitute', $org, $school, $entry, $users['director'], $substitution);
+            $response = app(\App\Http\Controllers\InstitutionTimetableController::class)->update($parentRequest($edit), 'jabalia', $school, $entry);
+            $this->assertSame(200, $response->status());
+            DB::commit();
+            $this->assertWaitingLessonResult($child, 'substitution_lesson_changed');
+        } finally {
+            if (DB::transactionLevel() > 0) DB::rollBack();
+            $child?->stop(0.1);
+        }
+        $this->assertSame(0, DB::table('class_substitutions')->count());
+        $row = DB::table('timetable_entries')->find($entry);
+        $this->assertSame('First edit', $row->room);
+
+        // Reverse the order: the real substitute writer commits while the
+        // edit is waiting. The new dependent row must stop the edit.
+        $edit = [...$edit, 'room' => 'Blocked edit', 'edit_version' => \App\Support\JabaliaTimetableVersion::of($row)];
+        DB::beginTransaction();
+        $child = null;
+        try {
+            $response = app(\App\Http\Controllers\InstitutionSubstitutionController::class)->assign($parentRequest($substitution), 'jabalia', $school, $entry);
+            $this->assertSame(201, $response->status());
+            $child = $this->waitingLessonWriter('edit', $org, $school, $entry, $users['director'], $edit);
+            DB::commit();
+            $this->assertWaitingLessonResult($child, 'timetable_edit_linked');
+        } finally {
+            if (DB::transactionLevel() > 0) DB::rollBack();
+            $child?->stop(0.1);
+        }
+        $this->assertSame('First edit', DB::table('timetable_entries')->find($entry)->room);
+        $this->assertDatabaseHas('class_substitutions', [
+            'timetable_entry_id' => $entry, 'original_teacher_id' => $users['regular'],
+            'substitute_teacher_id' => $users['substitute'], 'class_date' => '2026-12-20',
+        ]);
+    }
+
+    private function waitingLessonWriter(string $action, int $org, int $school, int $entry, int $actor, array $body): \Symfony\Component\Process\Process
+    {
+        $config = config('database.connections.pgsql');
+        $worker = <<<'PHP'
+            require 'vendor/autoload.php';
+            $app = require 'bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            Carbon\Carbon::setTestNow(Carbon\CarbonImmutable::parse('2026-12-20 12:00:00', 'Asia/Hebron'));
+            Carbon\CarbonImmutable::setTestNow(Carbon\CarbonImmutable::parse('2026-12-20 12:00:00', 'Asia/Hebron'));
+            [$action, $org, $school, $entry, $actor, $body] = json_decode($argv[1], true, flags: JSON_THROW_ON_ERROR);
+            $db = $app->make('db');
+            $db->statement("SET lock_timeout = '8s'");
+            $request = Illuminate\Http\Request::create('/', 'POST', $body);
+            $request->attributes->set('organization', $db->table('organizations')->find($org));
+            $request->attributes->set('jwt_user', (object) ['id' => $actor, 'role' => 'institution']);
+            echo 'pid='.$db->selectOne('select pg_backend_pid() as id')->id.PHP_EOL;
+            fflush(STDOUT);
+            $response = $action === 'edit'
+                ? $app->make(App\Http\Controllers\InstitutionTimetableController::class)->update($request, 'jabalia', $school, $entry)
+                : $app->make(App\Http\Controllers\InstitutionSubstitutionController::class)->assign($request, 'jabalia', $school, $entry);
+            echo json_encode(['status' => $response->status(), 'code' => $response->getData(true)['code'] ?? null], JSON_THROW_ON_ERROR).PHP_EOL;
+            PHP;
+        $process = new \Symfony\Component\Process\Process([PHP_BINARY, '-r', $worker, json_encode([
+            $action, $org, $school, $entry, $actor, $body,
+        ], JSON_THROW_ON_ERROR)], base_path(), [
+            'APP_ENV' => 'testing', 'DB_CONNECTION' => 'pgsql', 'DB_URL' => '',
+            'DB_HOST' => $config['host'], 'DB_PORT' => (string) $config['port'], 'DB_DATABASE' => $config['database'],
+            'DB_USERNAME' => $config['username'], 'DB_PASSWORD' => $config['password'],
+        ], null, 12);
+        $process->start();
+        $deadline = microtime(true) + 5;
+        try {
+            do {
+                if (preg_match('/^pid=(\d+)$/m', $process->getOutput(), $match)) {
+                    $blocked = DB::selectOne('select pg_backend_pid() = any(pg_blocking_pids(?)) as waiting', [(int) $match[1]]);
+                    if ($blocked->waiting) return $process;
+                }
+                if (!$process->isRunning()) break;
+                usleep(20000);
+            } while (microtime(true) < $deadline);
+            $this->fail('The real second writer did not wait on the parent PostgreSQL transaction: '.$process->getErrorOutput());
+        } catch (\Throwable $e) {
+            $process->stop(0.1);
+            throw $e;
+        }
+    }
+
+    private function assertWaitingLessonResult(\Symfony\Component\Process\Process $process, string $code): void
+    {
+        $this->assertSame(0, $process->wait(), $process->getErrorOutput());
+        $lines = explode("\n", trim($process->getOutput()));
+        $this->assertSame(['status' => 409, 'code' => $code], json_decode(end($lines), true, flags: JSON_THROW_ON_ERROR));
+    }
+
     public function test_semester_migration_preserves_legacy_slots_and_substitution_links(): void
     {
         if (DB::getDriverName() !== 'pgsql') {
