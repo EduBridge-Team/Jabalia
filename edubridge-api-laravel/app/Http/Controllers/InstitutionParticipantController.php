@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\JabaliaArchive;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -70,11 +71,17 @@ class InstitutionParticipantController extends Controller
             ->orderBy('sub.name')
             ->get();
 
+        $today = JabaliaArchive::today();
         $studentEnrollments = DB::table('student_enrollments as se')
             ->join('sections as s', 's.id', '=', 'se.section_id')
             ->join('grades as g', 'g.id', '=', 's.grade_id')
             ->join('children as c', 'c.id', '=', 'se.child_id')
             ->where('g.school_id', $school)
+            ->when($organization->slug === config('jabalia.organization_slug'), fn ($query) => $query
+                ->join('academic_years as roster_year', 'roster_year.id', '=', 's.academic_year_id')
+                ->where('roster_year.school_id', $school)->where('roster_year.starts_on', '<=', $today)
+                ->where('roster_year.ends_on', '>=', $today)
+                ->where(fn ($date) => $date->whereNull('se.enrolled_on')->orWhere('se.enrolled_on', '<=', $today)))
             ->where('se.status', 'active')
             ->where('c.organization_id', $organization->id)
             ->select(

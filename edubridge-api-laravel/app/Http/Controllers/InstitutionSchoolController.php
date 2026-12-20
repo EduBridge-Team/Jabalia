@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\JabaliaArchiveRetention;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -116,16 +117,18 @@ class InstitutionSchoolController extends Controller
     {
         $organization = $request->attributes->get('organization');
 
-        $deleted = DB::table('schools')
-            ->where('id', $school)
-            ->where('organization_id', $organization->id)
-            ->delete();
+        return DB::transaction(function () use ($organization, $school) {
+            $query = DB::table('schools')->where('id', $school)->where('organization_id', $organization->id);
+            if (! (clone $query)->lockForUpdate()->first()) {
+                return response()->json(['error' => 'المدرسة غير موجودة'], 404);
+            }
+            if ($organization->slug === config('jabalia.organization_slug') && JabaliaArchiveRetention::school($school)) {
+                return response()->json(JabaliaArchiveRetention::ERROR, 409);
+            }
+            $query->delete();
 
-        if (!$deleted) {
-            return response()->json(['error' => 'المدرسة غير موجودة'], 404);
-        }
-
-        return response()->json(['message' => 'تم حذف المدرسة']);
+            return response()->json(['message' => 'تم حذف المدرسة']);
+        }, 3);
     }
 
     private function schoolWithinTenant(Request $request, int $school): ?object

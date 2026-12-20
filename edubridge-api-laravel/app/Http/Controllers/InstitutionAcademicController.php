@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\JabaliaArchive;
 use App\Support\SubjectCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -308,11 +309,11 @@ class InstitutionAcademicController extends Controller
                 return response()->json(['error' => 'التعيين غير موجود'], 404);
             }
             if ($organization && $organization->slug === 'jabalia'
-                && DB::table('timetable_entries')
+                && JabaliaArchive::nonArchivedSchedule(DB::table('timetable_entries')
                     ->where('school_id', $school)
                     ->where('section_id', $current->section_id)
                     ->where('subject_id', $current->subject_id)
-                    ->where('teacher_id', $current->teacher_id)->exists()) {
+                    ->where('teacher_id', $current->teacher_id), JabaliaArchive::today())->exists()) {
                 return response()->json([
                     'error' => 'لا يمكن إلغاء تكليف المعلم قبل إزالة حصصه من الجدول',
                 ], 409);
