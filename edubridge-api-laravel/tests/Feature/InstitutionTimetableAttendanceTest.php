@@ -16,6 +16,7 @@ class InstitutionTimetableAttendanceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-20 12:00:00', 'Asia/Hebron'));
 
         Schema::create('organizations', function (Blueprint $t) { $t->id(); $t->string('slug'); $t->boolean('is_active')->default(true); });
         Schema::create('users', function (Blueprint $t) { $t->id(); $t->string('name'); });
@@ -25,7 +26,7 @@ class InstitutionTimetableAttendanceTest extends TestCase
             $t->string('username'); $t->boolean('is_active')->default(true); $t->timestamps();
         });
         Schema::create('schools', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('organization_id')->nullable(); $t->string('name'); });
-        Schema::create('academic_years', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('school_id'); $t->string('name'); $t->boolean('is_current')->default(true); });
+        Schema::create('academic_years', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('school_id'); $t->string('name'); $t->boolean('is_current')->default(true); $t->date('ends_on')->nullable(); });
         Schema::create('grades', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('school_id'); $t->string('name'); });
         Schema::create('sections', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('grade_id'); $t->unsignedBigInteger('academic_year_id'); $t->string('name'); });
         Schema::create('subjects', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('school_id'); $t->string('name'); });

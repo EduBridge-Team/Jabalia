@@ -1,0 +1,35 @@
+.jabalia-archive .jabalia-archive-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .75rem;
+  margin-block-end: 1.25rem;
+}
+.jabalia-archive .jabalia-archive-filters label { min-width: 0; }
+.jabalia-archive .jabalia-archive-grid { display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.jabalia-archive .jabalia-archive-card {
+  min-width: 0;
+  border: 1px solid var(--border, #d8dee8);
+  border-radius: .9rem;
+  padding: .85rem 1rem;
+  overflow-wrap: anywhere;
+}
+.jabalia-archive .jabalia-archive-card h3 { margin-block: 0 .25rem; }
+.jabalia-archive .jabalia-archive-card p { margin-block: .35rem; }
+.jabalia-archive .jabalia-archive-card dl { margin-block: .55rem 0; }
+.jabalia-archive .jabalia-archive-card dl > div { display: flex; justify-content: space-between; gap: .6rem; }
+.jabalia-archive .jabalia-archive-card dd { margin: 0; text-align: end; }
+@media (max-width: 700px) { .jabalia-archive .jabalia-archive-grid { grid-template-columns: 1fr; } }
+.jabalia-archive .jabalia-archive-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin-block-start: 1rem;
+}
+.jabalia-archive .jabalia-archive-pagination .btn:disabled {
+  opacity: 1;
+  color: var(--text-muted, #53627a);
+  background: transparent;
+  border-color: var(--border, #c6d1df);
+  cursor: not-allowed;
+}

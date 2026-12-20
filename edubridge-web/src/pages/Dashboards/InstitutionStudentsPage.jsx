@@ -286,7 +286,7 @@ export default function InstitutionStudentsPage() {
             </div>
           )}
           <h3>سجل التسجيلات والانتقالات</h3>
-          {history.length === 0 ? <p>لا توجد سجلات سابقة.</p> : (
+          {slug === 'jabalia' ? <p><Link to="/institution/archive">عرض التسجيلات السابقة في أرشيف المدرسة</Link></p> : history.length === 0 ? <p>لا توجد سجلات سابقة.</p> : (
             <div className="institution-actions">{history.map((item) => <div className="institution-panel" key={item.id}>
               <b>{item.child_name}</b>
               <p>{item.grade_name} / {item.section_name}</p>

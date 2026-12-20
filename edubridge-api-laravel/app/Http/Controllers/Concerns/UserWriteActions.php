@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Support\JabaliaArchiveRetention;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -96,14 +97,18 @@ trait UserWriteActions
         }
 
         try {
-            $user = DB::table('users')->where('id', $id)->first();
-            if (!$user) {
-                return response()->json(['error' => 'المستخدم غير موجود'], 404);
-            }
+            return DB::transaction(function () use ($id) {
+                $user = DB::table('users')->where('id', $id)->lockForUpdate()->first();
+                if (! $user) {
+                    return response()->json(['error' => 'المستخدم غير موجود'], 404);
+                }
+                if (JabaliaArchiveRetention::teacher((int) $id)) {
+                    return response()->json(JabaliaArchiveRetention::ERROR, 409);
+                }
+                DB::table('users')->where('id', $id)->delete();
 
-            DB::table('users')->where('id', $id)->delete();
-
-            return response()->json(['message' => 'تم حذف المستخدم']);
+                return response()->json(['message' => 'تم حذف المستخدم']);
+            }, 3);
         } catch (\Exception $e) {
             report($e);
 

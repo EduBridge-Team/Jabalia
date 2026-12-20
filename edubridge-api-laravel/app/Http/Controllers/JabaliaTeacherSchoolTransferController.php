@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\JabaliaArchive;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -70,11 +71,10 @@ class JabaliaTeacherSchoolTransferController extends Controller
                 return response()->json(['error' => 'تاريخ النقل يسبق تاريخ بدء أحد التكليفات النشطة'], 422);
             }
             // A timetable entry can outlive an ended assignment. Block transfers
-            // until every scheduled lesson for this teacher in the source school
-            // has been removed or reassigned, including legacy orphaned entries.
-            if (DB::table('timetable_entries')
-                ->where('school_id', $school)
-                ->where('teacher_id', $teacher)->exists()) {
+            // until every non-archived lesson for this teacher in the source
+            // school has been handled. Historical lessons are retained.
+            if (JabaliaArchive::nonArchivedSchedule(DB::table('timetable_entries')
+                ->where('school_id', $school)->where('teacher_id', $teacher), JabaliaArchive::today())->exists()) {
                 return response()->json([
                     'error' => 'لا يمكن نقل المعلم قبل معالجة حصصه المجدولة في المدرسة الحالية',
                 ], 409);

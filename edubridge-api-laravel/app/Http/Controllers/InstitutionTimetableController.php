@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\JabaliaArchiveRetention;
 use App\Support\JabaliaTimetableOverlap;
 use App\Support\JabaliaTimetableScope;
 use Illuminate\Http\JsonResponse;
@@ -340,6 +341,10 @@ class InstitutionTimetableController extends Controller
                 DB::table('organizations')->where('id', $organization->id)->lockForUpdate()->first();
             }
             DB::table('schools')->where('id', $school)->lockForUpdate()->first();
+
+            if (($organization->slug ?? null) === config('jabalia.organization_slug') && JabaliaArchiveRetention::timetable($school, $entry)) {
+                return response()->json(JabaliaArchiveRetention::ERROR, 409);
+            }
 
             $deleted = DB::table('timetable_entries')
                 ->where('id', $entry)->where('school_id', $school)->delete();

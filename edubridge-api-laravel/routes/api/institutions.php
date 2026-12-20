@@ -94,6 +94,9 @@ Route::prefix('/institutions/{organizationSlug}')
             ->whereNumber(['school', 'submission'])->middleware('throttle:20,1');
         Route::get('/behavior-reports', [JabaliaBehaviorReportController::class, 'review'])
             ->middleware('throttle:60,1');
+        Route::get('/archive', [\App\Http\Controllers\JabaliaArchiveController::class, 'options'])->middleware('throttle:60,1,jabalia-archive:');
+        Route::get('/archive/{view}', [\App\Http\Controllers\JabaliaArchiveController::class, 'rows'])
+            ->whereIn('view', ['students', 'marks', 'attendance', 'timetable', 'staff'])->middleware('throttle:60,1,jabalia-archive:');
         Route::get('/marks-reports', [\App\Http\Controllers\JabaliaGradebookController::class, 'directorReview'])->middleware('throttle:60,1');
         Route::get('/schools/{school}/homeroom-appointments', [\App\Http\Controllers\JabaliaHomeroomAppointmentController::class, 'index'])
             ->whereNumber('school')->middleware('throttle:60,1');

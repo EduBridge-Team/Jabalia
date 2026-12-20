@@ -26,9 +26,12 @@ class InstitutionTeacherAssignmentsTest extends TestCase
         Schema::create('sections', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('grade_id');
         });
+        Schema::create('academic_years', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('school_id'); $t->date('ends_on'); });
+        Schema::create('academic_terms', function (Blueprint $t) { $t->id(); $t->unsignedBigInteger('academic_year_id'); $t->date('ends_on'); });
         Schema::create('timetable_entries', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('section_id');
             $t->unsignedBigInteger('subject_id'); $t->unsignedBigInteger('teacher_id');
+            $t->unsignedBigInteger('academic_year_id')->nullable(); $t->unsignedBigInteger('academic_term_id')->nullable();
         });
         Schema::create('teacher_assignments', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('section_id'); $t->unsignedBigInteger('subject_id'); $t->unsignedBigInteger('teacher_id');
@@ -75,7 +78,7 @@ class InstitutionTeacherAssignmentsTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['timetable_entries', 'jabalia_teacher_assignment_history', 'teacher_assignments', 'sections', 'subjects', 'grades', 'schools'] as $table) {
+        foreach (['timetable_entries', 'academic_terms', 'academic_years', 'jabalia_teacher_assignment_history', 'teacher_assignments', 'sections', 'subjects', 'grades', 'schools'] as $table) {
             Schema::dropIfExists($table);
         }
         parent::tearDown();
