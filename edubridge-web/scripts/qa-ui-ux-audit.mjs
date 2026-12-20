@@ -340,9 +340,13 @@ try {
         await assertFits(page)
       }
       await page.setViewportSize({ width: 390, height: 900 })
-      await page.getByLabel('تصفية حسب الشعبة').selectOption(String(sectionId))
+      assert.equal(await page.getByRole('combobox', { name: 'الصف', exact: true }).count(), 0, 'Single section needs no selector')
       const scroller = page.getByRole('region', { name: 'تمرير الجدول الأسبوعي' })
       await scroller.waitFor()
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await scroller.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `${artifacts}/jabalia-single-section-grid-1280.png` })
+      await page.setViewportSize({ width: 390, height: 900 })
       assert.equal(await scroller.evaluate(element => {
         if (element.scrollWidth <= element.clientWidth) return false
         element.scrollLeft = -100
@@ -352,10 +356,11 @@ try {
       assert.ok(measurements.every(({ overflow }) => overflow.every(px => px <= 1)), JSON.stringify(measurements))
       const addButton = page.getByRole('button', { name: 'إضافة الحصة', exact: true })
       const addForm = page.locator('form').filter({ has: addButton })
-      await addForm.getByLabel('الشعبة', { exact: true }).selectOption(String(sectionId))
+      assert.match(await addForm.locator('.jabalia-fixed-choice').innerText(), /الصف السابع/)
       await addForm.getByLabel('المادة', { exact: true }).selectOption(String(subject.id))
       await addButton.click()
       await saved.getByText(/حصة الفصل الثاني الجديدة/).waitFor()
+      assert.equal(writes[0].section_id, sectionId)
       assert.equal(writes[0].academic_term_id, 8411)
       await term.selectOption('8410')
       await saved.getByText(/حصة الفصل الأول فقط/).waitFor()
