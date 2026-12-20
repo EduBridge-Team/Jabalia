@@ -102,7 +102,7 @@ export async function changeMyPassword(currentPassword, newPassword) {
 }
 
 // طلب عام يعتمد HttpOnly cookie للويب ومعالجة الأخطاء بشكل موحّد.
-export async function request(path, options = {}) {
+export async function request(path, { includeErrorDetails = false, ...options } = {}) {
   const headers = {
     "Content-Type": "application/json",
     ...WEB_CLIENT_HEADER,
@@ -146,7 +146,12 @@ export async function request(path, options = {}) {
       (res.status >= 500
         ? `خطأ في السيرفر (HTTP ${res.status})`
         : `تعذّر إكمال الطلب (HTTP ${res.status})`);
-    throw new Error(serverMessage);
+    const error = new Error(serverMessage);
+    if (includeErrorDetails) {
+      error.status = res.status;
+      error.details = data;
+    }
+    throw error;
   }
 
   return data;

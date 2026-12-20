@@ -83,7 +83,7 @@ class InstitutionTimetableAttendanceTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['class_substitutions','teacher_absences','jabalia_school_timetable_settings','jabalia_attendance_change_events','jabalia_school_closure_days','teacher_assignments','timetable_entries','academic_terms','attendance_records','attendance_sessions','notifications','child_parent','student_enrollments','children','subjects','sections','grades','academic_years','schools','institution_internal_identities','organization_user','users','organizations'] as $table) {
+        foreach (['jabalia_timetable_overlap_events','school_management_assignments','class_substitutions','teacher_absences','jabalia_school_timetable_settings','jabalia_attendance_change_events','jabalia_school_closure_days','teacher_assignments','timetable_entries','academic_terms','attendance_records','attendance_sessions','notifications','child_parent','student_enrollments','children','subjects','sections','grades','academic_years','schools','institution_internal_identities','organization_user','users','organizations'] as $table) {
             Schema::dropIfExists($table);
         }
         parent::tearDown();
@@ -97,6 +97,183 @@ class InstitutionTimetableAttendanceTest extends TestCase
 
         $second = $controller->store($this->tenantRequest(['academic_year_id'=>1,'section_id'=>2,'subject_id'=>1,'teacher_id'=>10,'weekday'=>1,'period_number'=>2]), 'jabalia', 1);
         $this->assertSame(409, $second->getStatusCode());
+    }
+
+    public function test_director_confirms_one_exact_teacher_overlap_and_both_lessons_are_marked(): void
+    {
+        $this->enableTeacherOverlap();
+        $this->assertSame(201, $this->saveTermLesson(1)->status());
+        $warning = $this->saveTermLesson(2);
+        $this->assertSame(409, $warning->status());
+        $detail = $warning->getData(true);
+        $this->assertSame('teacher_overlap_confirmation_required', $detail['code']);
+        $this->assertSame('Teacher', $detail['overlap']['teacher_name']);
+        $this->assertSame('A', $detail['overlap']['existing']['section_name']);
+        $this->assertSame('B', $detail['overlap']['requested']['section_name']);
+        $this->assertSame('09:50', $detail['overlap']['starts_at']);
+        $this->assertSame(1, DB::table('timetable_entries')->count());
+        $this->assertSame(0, DB::table('jabalia_timetable_overlap_events')->count());
+        $competingTicket = $this->saveTermLesson(4)->getData(true)['confirmation'];
+
+        $accepted = $this->saveTermLesson(2, ['teacher_overlap_confirmation' => $detail['confirmation']]);
+        $this->assertSame(201, $accepted->status());
+        $this->assertTrue($accepted->getData(true)['timetable_entry']['intentional_teacher_overlap']);
+        $this->assertDatabaseHas('jabalia_timetable_overlap_events', [
+            'actor_id' => 30, 'school_id' => 1, 'academic_term_id' => 11, 'teacher_id' => 10,
+            'existing_entry_id' => $detail['conflict_entry_id'],
+            'created_entry_id' => $accepted->getData(true)['timetable_entry']['id'],
+        ]);
+
+        $controller = app(InstitutionTimetableController::class);
+        $request = $this->directorOverlapRequest([]);
+        $request->query->set('include_history', '1');
+        $this->assertSame([true, true], array_column($controller->index($request, 'jabalia', 1)->getData(true)['timetable'], 'intentional_teacher_overlap'));
+        $this->assertSame(409, $this->saveTermLesson(4)->status());
+        $this->assertArrayNotHasKey('confirmation', $this->saveTermLesson(4)->getData(true));
+        $this->assertSame(409, $this->saveTermLesson(4, ['teacher_overlap_confirmation' => $competingTicket])->status());
+        $this->assertSame(409, $this->saveTermLesson(2, ['teacher_overlap_confirmation' => $detail['confirmation']])->status());
+        $this->assertSame(2, DB::table('timetable_entries')->count());
+
+        $controller->destroy($request, 'jabalia', 1, $accepted->getData(true)['timetable_entry']['id']);
+        $this->assertArrayNotHasKey('intentional_teacher_overlap', $controller->index($request, 'jabalia', 1)->getData(true)['timetable'][0]);
+        $this->assertSame('teacher_overlap_confirmation_stale', $this->saveTermLesson(2, ['teacher_overlap_confirmation' => $detail['confirmation']])->getData(true)['code']);
+        $this->assertSame(1, DB::table('jabalia_timetable_overlap_events')->count());
+    }
+
+    public function test_teacher_overlap_confirmation_fails_closed_if_director_request_or_conflict_changes(): void
+    {
+        $this->enableTeacherOverlap();
+        $this->assertSame(201, $this->saveTermLesson(1)->status());
+        $token = $this->saveTermLesson(2)->getData(true)['confirmation'];
+        $this->assertSame(409, $this->saveTermLesson(2, ['teacher_overlap_confirmation' => 'invalid'])->status());
+        $this->assertSame(409, $this->saveTermLesson(4, ['teacher_overlap_confirmation' => $token])->status());
+        $this->assertSame(409, $this->saveTermLesson(2, ['teacher_overlap_confirmation' => $token, 'period_number' => 4])->status());
+        $this->assertSame(409, $this->saveTermLesson(2, ['teacher_overlap_confirmation' => $token, 'room' => 'A new room'])->status());
+        $this->grantOverlapDirector(20);
+        $this->assertSame(409, $this->saveTermLesson(2, ['teacher_overlap_confirmation' => $token], 20)->status());
+
+        DB::table('school_management_assignments')->where('user_id', 30)->update(['ends_at' => now()]);
+        $revoked = $this->saveTermLesson(2, ['teacher_overlap_confirmation' => $token]);
+        $this->assertSame(409, $revoked->status());
+        $this->assertArrayNotHasKey('confirmation', $revoked->getData(true));
+        $this->assertArrayNotHasKey('confirmation', $this->saveTermLesson(2)->getData(true));
+        $this->assertSame(1, DB::table('timetable_entries')->count());
+        $this->assertSame(0, DB::table('jabalia_timetable_overlap_events')->count());
+
+        $replacement = $this->saveTermLesson(2, [], 20)->getData(true)['confirmation'];
+        DB::table('timetable_entries')->delete();
+        $this->assertSame('teacher_overlap_confirmation_stale', $this->saveTermLesson(2, ['teacher_overlap_confirmation' => $replacement], 20)->getData(true)['code']);
+        $this->assertSame(0, DB::table('timetable_entries')->count());
+    }
+
+    public function test_teacher_overlap_does_not_relax_room_partial_or_assignment_checks(): void
+    {
+        $this->enableTeacherOverlap();
+        $this->assertSame(201, $this->saveTermLesson(1, ['room' => 'A-01'])->status());
+        foreach ([
+            $this->saveTermLesson(1),
+            $this->saveTermLesson(2, ['room' => 'A-01']),
+        ] as $blocked) {
+            $this->assertSame(409, $blocked->status());
+            $this->assertArrayNotHasKey('confirmation', $blocked->getData(true));
+        }
+        $token = $this->saveTermLesson(2)->getData(true)['confirmation'];
+        $this->travel(6)->minutes();
+        $this->assertSame('teacher_overlap_confirmation_stale', $this->saveTermLesson(2, ['teacher_overlap_confirmation' => $token])->getData(true)['code']);
+        $this->travelBack();
+
+        DB::table('timetable_entries')->update(['starts_at' => '09:55:00']);
+        $blocked = $this->saveTermLesson(2);
+        $this->assertSame(409, $blocked->status());
+        $this->assertArrayNotHasKey('confirmation', $blocked->getData(true));
+        DB::table('teacher_assignments')->where('section_id', 2)->update(['status' => 'ended']);
+        $this->assertSame(422, $this->saveTermLesson(2)->status());
+        $this->assertSame(1, DB::table('timetable_entries')->count());
+    }
+
+    public function test_teacher_overlap_cannot_waive_a_simultaneous_cross_school_conflict(): void
+    {
+        $this->enableTeacherOverlap();
+        $this->addSecondJabaliaSchoolWithTeacher();
+        $this->assertSame(201, $this->saveTermLesson(1)->status());
+        $token = $this->saveTermLesson(2)->getData(true)['confirmation'];
+        $other = (array) DB::table('timetable_entries')->first();
+        unset($other['id']);
+        DB::table('timetable_entries')->insert(array_replace($other, [
+            'school_id' => 2, 'academic_year_id' => 2, 'academic_term_id' => null,
+            'section_id' => 3, 'subject_id' => 2,
+        ]));
+
+        $blocked = $this->saveTermLesson(2, ['teacher_overlap_confirmation' => $token]);
+        $this->assertSame(409, $blocked->status());
+        $this->assertArrayNotHasKey('confirmation', $blocked->getData(true));
+        $this->assertArrayNotHasKey('confirmation', $this->saveTermLesson(2)->getData(true));
+        $this->assertSame(0, DB::table('jabalia_timetable_overlap_events')->count());
+    }
+
+    public function test_teacher_overlap_confirmation_works_through_the_authenticated_director_route(): void
+    {
+        $this->enableTeacherOverlap();
+        $secret = 'local-test-only-overlap-signing-key-32-plus-bytes';
+        config(['services.jwt.secret' => $secret, 'jabalia.restrict_login' => true]);
+        Schema::table('users', function (Blueprint $t) {
+            $t->string('role')->default('teacher');
+            $t->string('verification_status')->default('verified');
+        });
+        DB::table('users')->where('id', 30)->update(['role' => 'institution']);
+        $url = '/api/institutions/jabalia/schools/1/timetable';
+        $lesson = ['academic_year_id' => 1, 'academic_term_id' => 11, 'section_id' => 1,
+            'subject_id' => 1, 'teacher_id' => 10, 'weekday' => 7, 'period_number' => 3];
+
+        $this->postJson($url, $lesson)->assertUnauthorized();
+        $this->withToken(\App\Support\AuthCredentials::issue(DB::table('users')->find(10), $secret))
+            ->postJson($url, $lesson)->assertForbidden();
+        $this->withToken(\App\Support\AuthCredentials::issue(DB::table('users')->find(30), $secret))
+            ->postJson($url, $lesson)->assertCreated();
+        $lesson['section_id'] = 2;
+        $warning = $this->postJson($url, $lesson)->assertConflict()
+            ->assertJsonPath('code', 'teacher_overlap_confirmation_required');
+        $this->postJson($url, [...$lesson, 'teacher_overlap_confirmation' => $warning->json('confirmation')])
+            ->assertCreated()->assertJsonPath('timetable_entry.intentional_teacher_overlap', true);
+    }
+
+    private function enableTeacherOverlap(): void
+    {
+        config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+        Schema::table('schools', fn (Blueprint $t) => $t->boolean('is_active')->default(true));
+        Schema::create('school_management_assignments', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('school_id'); $t->unsignedBigInteger('user_id');
+            $t->string('role'); $t->timestamp('starts_at'); $t->timestamp('ends_at')->nullable();
+        });
+        (require database_path('migrations/2026_12_20_000000_create_jabalia_timetable_overlap_events.php'))->up();
+        $this->addTimetableTerms();
+        DB::table('sections')->insert(['id' => 4, 'grade_id' => 1, 'academic_year_id' => 1, 'name' => 'C']);
+        DB::table('teacher_assignments')->insert(['section_id' => 4, 'subject_id' => 1, 'teacher_id' => 10]);
+        $this->grantOverlapDirector(30);
+    }
+
+    private function grantOverlapDirector(int $actor): void
+    {
+        DB::table('organization_user')->insert(['organization_id' => 1, 'user_id' => $actor, 'role' => 'owner', 'is_active' => true]);
+        DB::table('school_management_assignments')->insert([
+            'school_id' => 1, 'user_id' => $actor, 'role' => 'director', 'starts_at' => now()->subDay(),
+        ]);
+    }
+
+    private function directorOverlapRequest(array $payload, int $actor = 30): Request
+    {
+        $request = $this->tenantRequest($payload);
+        $request->attributes->set('jwt_user', (object) ['id' => $actor, 'role' => 'institution']);
+
+        return $request;
+    }
+
+    private function saveTermLesson(int $section, array $extra = [], int $actor = 30): \Illuminate\Http\JsonResponse
+    {
+        return app(InstitutionTimetableController::class)->store($this->directorOverlapRequest(array_replace([
+            'academic_year_id' => 1, 'academic_term_id' => 11, 'section_id' => $section,
+            'subject_id' => 1, 'teacher_id' => 10, 'weekday' => 7, 'period_number' => 3,
+        ], $extra), $actor), 'jabalia', 1);
     }
 
     public function test_teacher_assignment_is_checked_after_organization_lock(): void

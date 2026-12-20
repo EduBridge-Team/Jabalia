@@ -278,3 +278,33 @@
 .teacher-roster-table thead th { overflow-wrap: normal; }
 .teacher-roster-table th:first-child { width: 2.65rem; white-space: nowrap; text-align: center; }
 .teacher-roster-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .75rem; }
+
+.institution-overlap-dialog {
+  box-sizing: border-box;
+  width: min(34rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  margin: auto;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid #d2ba88;
+  border-radius: 0.85rem;
+  background: #fff;
+  color: #293443;
+  overflow: auto;
+}
+.institution-overlap-dialog::backdrop { background: rgb(26 37 50 / 55%); }
+.institution-overlap-dialog h2 { margin-block-start: 0; }
+.institution-overlap-dialog dl { padding: .65rem .9rem; border-radius: .5rem; background: #fff6df; }
+.institution-overlap-dialog dt { font-weight: 700; }
+.institution-overlap-dialog dd { margin-inline-start: 0; margin-block-end: .4rem; overflow-wrap: anywhere; }
+.institution-overlap-dialog-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.institution-overlap-dialog-actions button { min-height: 44px; }
+.institution-overlap-badge {
+  display: inline-block;
+  margin: .2rem;
+  padding: .1rem .45rem;
+  border-radius: .35rem;
+  background: #fff1cb;
+  color: #69481a;
+  font-size: .8rem;
+  font-weight: 700;
+}

@@ -15,6 +15,7 @@ export default function InstitutionWeeklyGrid({ entries, days, sectionId, period
             <div className="institution-weekly-lesson" key={entry.id}>
               <strong>{entry.subject_name}</strong>{' '}
               <small>{entry.teacher_name || 'دون معلم'}</small>
+              {entry.intentional_teacher_overlap && <span className="institution-overlap-badge">تداخل مؤكد</span>}
               {entry.room ? <small>، الغرفة: {entry.room}</small> : null}
             </div>)}
         </td>)}
