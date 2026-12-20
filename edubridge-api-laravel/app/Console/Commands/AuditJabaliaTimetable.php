@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Http\Controllers\JabaliaTimetableSettingsController;
+use App\Support\JabaliaBellPeriods;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -50,6 +51,8 @@ class AuditJabaliaTimetable extends Command
         }
 
         $summary = [];
+        $termSettings = [];
+        $hasTermConfig = Schema::hasTable(JabaliaBellPeriods::TABLE);
         foreach ($schoolIds as $schoolId) {
             $settings = JabaliaTimetableSettingsController::forSchool($schoolId);
             if (!is_array($settings['weekdays'] ?? null) || !is_array($settings['periods'] ?? null)) {
@@ -76,6 +79,7 @@ class AuditJabaliaTimetable extends Command
             foreach (DB::table('timetable_entries')
                 ->whereIn('school_id', $schoolIds)
                 ->select('school_id', 'weekday', 'period_number', 'starts_at', 'ends_at')
+                ->when($hasTermConfig, fn ($query) => $query->addSelect('academic_term_id'))
                 ->orderBy('school_id')
                 ->cursor() as $entry) {
                 $schoolId = (int) $entry->school_id;
@@ -90,7 +94,13 @@ class AuditJabaliaTimetable extends Command
                 if (!in_array($day, $result['configured_weekdays'], true)) {
                     $result['outside_configured_days']++;
                 }
-                $configuredSlot = $result['periods'][$periodNumber - 1] ?? null;
+                $periods = $result['periods'];
+                if ($hasTermConfig && $entry->academic_term_id !== null) {
+                    $key = $schoolId.':'.$entry->academic_term_id;
+                    $termSettings[$key] ??= JabaliaBellPeriods::resolve($schoolId, (int) $entry->academic_term_id)['settings']['periods'];
+                    $periods = $termSettings[$key];
+                }
+                $configuredSlot = $periods[$periodNumber - 1] ?? null;
                 if ($periodNumber < 1 || $configuredSlot === null) {
                     $result['outside_configured_periods']++;
                 }
