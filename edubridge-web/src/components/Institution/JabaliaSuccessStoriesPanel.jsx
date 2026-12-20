@@ -1,3 +1,4 @@
+import JabaliaSchoolChoice from './JabaliaSchoolChoice'
 import { useEffect, useMemo, useState } from 'react'
 import { fetchInstitutionStudentHistory, fetchJabaliaSuccessStories, createJabaliaSuccessStory } from '../../api/institutions'
 
@@ -76,12 +77,7 @@ export default function JabaliaSuccessStoriesPanel({ slug, schools = [] }) {
     <h2>قصص نجاح الطلاب</h2>
     <p>سجل داخلي للمؤسسة، غير منشور لأولياء الأمور أو الجمهور. لا تدخل تقارير طبية أو صور هويات أو معلومات سرية في وصف القصة.</p>
     {!schools.length ? <p>لا توجد مدارس تابعة متاحة.</p> : <>
-      <label>المدرسة
-        <select value={schoolId} disabled={busy || loading}
-          onChange={(event) => setSelectedSchool(event.target.value)}>
-          {schools.map((school) => <option key={school.school_id} value={school.school_id}>{school.school_name}</option>)}
-        </select>
-      </label>
+      <JabaliaSchoolChoice schools={schools} value={schoolId} idKey="school_id" nameKey="school_name" onChange={(event) => setSelectedSchool(event.target.value)} disabled={busy || loading} />
       <form className="institution-school-form" onSubmit={add}>
         <label>الطالب
           <select required value={draft.child_id} disabled={loading || busy}

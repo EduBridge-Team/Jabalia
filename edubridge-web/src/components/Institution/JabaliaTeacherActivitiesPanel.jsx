@@ -1,3 +1,4 @@
+import JabaliaSchoolChoice from './JabaliaSchoolChoice'
 import { useEffect, useState } from 'react'
 import { createJabaliaTeacherActivity, fetchJabaliaTeacherActivities } from '../../api/institutions'
 
@@ -74,11 +75,7 @@ export default function JabaliaTeacherActivitiesPanel({ slug, schools = [] }) {
     <h2>تقارير أنشطة المعلمين</h2>
     <p>سجل إداري داخلي للأنشطة التعليمية فقط. لا تدخل أسماء الطلاب أو تفاصيلهم الطبية أو بيانات الهويات والعقود. لا يعد هذا إثباتًا للامتثال الوظيفي.</p>
     {!schools.length ? <p>لا توجد مدارس متاحة للمؤسسة.</p> : <>
-      <label>المدرسة
-        <select value={schoolId} disabled={busy || loading} onChange={(e) => setSelected(e.target.value)}>
-          {schools.map((school) => <option key={school.school_id} value={school.school_id}>{school.school_name}</option>)}
-        </select>
-      </label>
+      <JabaliaSchoolChoice schools={schools} value={schoolId} idKey="school_id" nameKey="school_name" onChange={(e) => setSelected(e.target.value)} disabled={busy || loading} />
       <form className="institution-school-form" onSubmit={save}>
         <label>المعلم المكلف حاليًا
           <select required disabled={busy || loading} value={draft.teacher_id}

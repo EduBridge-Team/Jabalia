@@ -1,3 +1,4 @@
+import JabaliaSchoolChoice from './JabaliaSchoolChoice'
 import { useEffect, useState } from 'react'
 import { fetchJabaliaContractReadiness } from '../../api/institutions'
 
@@ -17,7 +18,7 @@ export default function JabaliaContractReadinessPanel({ slug, schools = [] }) {
   return <section className="institution-panel" aria-label="جاهزية عقود المعلمين">
     <h2>جاهزية عقود المعلمين</h2>
     <p>تقرير داخلي تجميعي؛ تسجيل مسار ملف لا يثبت وجود عقد موقّع.</p>
-    <label>المدرسة <select value={schoolId} onChange={e => setSelectedId(e.target.value)}>{schools.map(s => <option key={s.school_id} value={s.school_id}>{s.school_name}</option>)}</select></label>
+    <JabaliaSchoolChoice schools={schools} value={schoolId} idKey="school_id" nameKey="school_name" onChange={e => setSelectedId(e.target.value)} />
     {error && <p role="alert">{error}</p>}
     {data && <div className="academic-setup-summary">
       <span>سجلات العقود: {data.contract_records}</span>
