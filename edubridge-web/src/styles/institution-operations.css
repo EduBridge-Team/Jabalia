@@ -328,6 +328,14 @@
 .jabalia-student-roster input[type="file"] { min-width: 0; max-width: 100%; }
 .jabalia-student-roster-results { display: grid; gap: .45rem; padding-inline-start: 1.3rem; }
 
+.institution-timetable-page .timetable-cutover-notice {
+  color: var(--text);
+  background: var(--surface-soft);
+  border-inline-start: .25rem solid var(--primary);
+  border-radius: .4rem;
+  padding: .65rem .75rem;
+}
+
 /* Keep the inline editor compact inside a saved lesson card. */
 .institution-timetable-page .timetable-lesson-edit { margin-top: .85rem; gap: .75rem; }
 .institution-timetable-page .timetable-lesson-edit > :is(h4, p, .institution-actions, .state) { grid-column: 1 / -1; margin: 0; }
