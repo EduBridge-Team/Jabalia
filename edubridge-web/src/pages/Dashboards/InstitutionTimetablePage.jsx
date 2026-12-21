@@ -15,9 +15,11 @@ import JabaliaTimetableCoveragePanel from '../../components/Institution/JabaliaT
 import InstitutionWeeklyGrid from '../../components/Institution/InstitutionWeeklyGrid'
 import TimetableLessonEdit from '../../components/Institution/TimetableLessonEdit'
 import TimetableOverlapDialog from '../../components/Institution/TimetableOverlapDialog'
-import { defaultTimetableTerm, entriesForTerm, termsForYear } from '../../components/Institution/jabaliaTimetableTerms'
+import { defaultTimetableTerm, entriesForTerm, startsLegacyTimetableCutover, termsForYear } from '../../components/Institution/jabaliaTimetableTerms'
 import { saveQuotaWithRefresh } from '../../components/Institution/quotaSaveFeedback'
 import '../../styles/institution-operations.css'
+
+const CUTOVER_NOTICE = 'حفظ أول حصة في هذا الفصل سيُظهر جدول الفصل للمدرسة بدل الجدول السابق، حتى لو لم يكتمل بعد. لن تُحذف حصص الجدول السابق.'
 
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
 const ISO_DAYS = [7, 1, 2, 3, 4, 5, 6]
@@ -125,6 +127,7 @@ export default function InstitutionTimetablePage() {
   async function refresh() {
     const data = await fetchInstitutionTimetable(slug, schoolId, { includeHistory: slug === 'jabalia' })
     setEntries(data.timetable || [])
+    setToday(data.today || '')
   }
 
   async function refreshManually() {
@@ -150,6 +153,7 @@ export default function InstitutionTimetablePage() {
       setMessage('')
       return
     }
+    if (willReplaceLegacy && !window.confirm(`${CUTOVER_NOTICE}\nهل تريد حفظ الحصة الآن؟`)) return
     return saveLesson({
       academic_year_id: Number(form.academic_year_id),
       ...(slug === 'jabalia' && termId ? { academic_term_id: Number(termId) } : {}),
@@ -281,6 +285,9 @@ export default function InstitutionTimetablePage() {
   const scopedEntries = slug === 'jabalia' ? entriesForTerm(entries, form.academic_year_id, termId) : entries
   const canAdd = slug !== 'jabalia' || !selectableTerms.length || Boolean(termId)
   const hasLegacy = entriesForTerm(entries, form.academic_year_id, '').length > 0
+  const willReplaceLegacy = slug === 'jabalia'
+    && years.some(year => String(year.id) === form.academic_year_id && year.is_current)
+    && startsLegacyTimetableCutover(terms, entries, form.academic_year_id, termId, today)
   const selectYear = (yearId) => {
     setEditingEntry(null); setTermView(null); setOverlapWarning(null)
     setForm((old) => ({ ...old, academic_year_id: yearId, section_id: '', teacher_id: '' }))
@@ -435,6 +442,7 @@ export default function InstitutionTimetablePage() {
         </section>}
         <section className="institution-panel">
           <h2>إضافة حصة للجدول</h2>
+          {willReplaceLegacy && <p className="timetable-cutover-notice" role="status"><strong>تنبيه:</strong> {CUTOVER_NOTICE}</p>}
           {!years.length || !sections.length || !subjects.length
             ? <p>أضف السنة الدراسية والشعب والمواد من <Link to={slug === 'jabalia' ? '/institution/settings' : '/institution/schools'}>{slug === 'jabalia' ? 'إعدادات المدرسة' : 'إدارة المدارس'}</Link> أولًا.</p> : null}
           <form className="institution-school-form" onSubmit={add}>
