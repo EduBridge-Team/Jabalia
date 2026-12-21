@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { defaultTimetableTerm, entriesForTerm, termsForYear } from '../src/components/Institution/jabaliaTimetableTerms.js'
+import { defaultTimetableTerm, entriesForTerm, startsLegacyTimetableCutover, termsForYear } from '../src/components/Institution/jabaliaTimetableTerms.js'
 import { timetableTermField } from '../src/components/School/schoolOperations.js'
 
 const terms = [
@@ -28,4 +28,25 @@ test('school operation offers only terms in the selected Jabalia year', () => {
   assert.deepEqual(timetableTermField(references, '2').options.map(term => term.id), [21])
   assert.equal(timetableTermField(references, '999'), null)
   assert.equal(timetableTermField({ academic_terms: terms }, '1'), null)
+})
+
+test('first save in an active semester can replace legacy, even if a future semester has lessons', () => {
+  assert.equal(startsLegacyTimetableCutover(terms, rows, 1, '11', '2026-09-01'), true)
+  assert.equal(startsLegacyTimetableCutover(terms, rows, 1, '11', '2027-01-19'), true)
+  assert.equal(startsLegacyTimetableCutover(terms, rows, 1, '11', '2026-08-31'), false)
+  assert.equal(startsLegacyTimetableCutover(terms, rows, 1, '11', '2027-01-20'), false)
+})
+
+test('no cutover warning when legacy is absent, dates are missing, or selection is out of scope', () => {
+  assert.equal(startsLegacyTimetableCutover(terms, rows.slice(1), 1, '11', '2026-11-01'), false)
+  assert.equal(startsLegacyTimetableCutover(terms, rows, 1, '11', ''), false)
+  assert.equal(startsLegacyTimetableCutover(terms, rows, 1, '', '2026-11-01'), false)
+  assert.equal(startsLegacyTimetableCutover(terms, rows, 1, '21', '2027-09-01'), false)
+})
+
+test('a started semester with a saved lesson suppresses the legacy warning, even after it ends', () => {
+  const populatedEarlier = rows.filter(row => row.id !== 2).concat({ id: 4, academic_year_id: 1, academic_term_id: 11 })
+  assert.equal(startsLegacyTimetableCutover(terms, populatedEarlier, 1, '11', '2026-11-01'), false)
+  assert.equal(startsLegacyTimetableCutover(terms, populatedEarlier, 1, '12', '2027-01-20'), false)
+  assert.equal(startsLegacyTimetableCutover(terms, rows.filter(row => row.id !== 2), 1, '12', '2027-01-20'), true)
 })
