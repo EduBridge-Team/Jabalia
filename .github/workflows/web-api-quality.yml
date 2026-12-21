@@ -380,7 +380,7 @@ jobs:
           DB_PASSWORD: edubridge-ci-password
           SESSION_DRIVER: file
           JWT_SECRET: ci-test-jwt-secret
-        run: php artisan test --filter=JabaliaPostgresOrganizationLockTest
+        run: php artisan test --filter='JabaliaPostgresOrganizationLockTest|JabaliaExamScheduleTest'
 
   api-runtime-smoke:
     name: Production API container
