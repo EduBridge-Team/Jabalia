@@ -1,0 +1,37 @@
+.jabalia-exams .exam-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .85rem;
+}
+.jabalia-exams fieldset.exam-fields { margin: 0; padding: 0; border: 0; min-inline-size: 0; grid-column: 1 / -1; }
+.jabalia-exams .exam-fields label { min-inline-size: 0; }
+.jabalia-exams .exam-fields :is(input, select) { width: 100%; min-inline-size: 0; }
+.jabalia-exams .exam-fields .exam-actions { grid-column: 1 / -1; }
+.jabalia-exams .exam-note { margin-block: .4rem .85rem; }
+.jabalia-exams :is(.exam-success, .exam-error) { padding: .55rem .75rem; border: 1px solid currentColor; border-radius: .65rem; }
+.jabalia-exams .exam-success { border-color: var(--success, #23704b); }
+.jabalia-exams .exam-error { border-color: var(--danger, #a22534); }
+.jabalia-exams .exam-list-head, .jabalia-exams .exam-actions, .jabalia-exams .exam-when {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem;
+}
+.jabalia-exams .exam-list-head { justify-content: space-between; }
+.jabalia-exams .exam-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: .75rem;
+  list-style: none;
+  padding: 0;
+}
+.jabalia-exams .exam-cards > li {
+  display: grid;
+  gap: .55rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border, #d8dee8);
+  border-radius: .75rem;
+  padding: .8rem;
+}
+@media (max-width: 650px) { .jabalia-exams .exam-fields { grid-template-columns: 1fr; } }
