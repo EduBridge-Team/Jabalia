@@ -47,6 +47,7 @@ const DIRECTOR_NAV = [
       { key: 'academic', label: 'الصفوف والشعب والمواد', Icon: Layers3, to: '/institution/academic' },
       { key: 'archive', label: 'أرشيف المدرسة', Icon: Archive, to: '/institution/archive' },
       { key: 'marks', label: 'تقارير العلامات', Icon: FileText, to: '/institution/marks' },
+      { key: 'exams', label: 'جدول الاختبارات', Icon: CalendarDays, to: '/institution/exams' },
       { key: 'timetable', label: 'الجدول المدرسي', Icon: CalendarDays, to: '/institution/timetable' },
       { key: 'substitutions', label: 'غياب المعلمين والبدائل', Icon: CalendarClock, to: '/institution/substitutions' },
     ],

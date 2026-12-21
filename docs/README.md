@@ -55,6 +55,7 @@ This directory is the entry point for EduBridge technical and operational docume
 | `../deploy/institutions-jabalia.md` | Isolated Jabalia deployment and operations |
 | `JABALIA_V2_UNIFIED_REQUIREMENTS_AR.md` | Confirmed Jabalia requirements and Laravel/React/Flutter gap matrix |
 | `JABALIA_SCHOOL_ARCHIVE.md` | Appointed-director archive, record boundaries and retention checks |
+| [JABALIA_EXAM_SCHEDULE.md](JABALIA_EXAM_SCHEDULE.md) | Director-only exam scheduling and release checks |
 | `JABALIA_COMPLETION_AUDIT.md` | Phase-by-phase Jabalia completion evidence and remaining acceptance gates |
 
 ## Production facts to keep consistent across documentation
