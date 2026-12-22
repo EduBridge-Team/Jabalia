@@ -36,6 +36,9 @@ services:
       APP_ENV: production
       # Sensitive admissions uploads are opt-in after private-volume/backup approval.
       JABALIA_ADMISSION_UPLOADS_ENABLED: ${JABALIA_ADMISSION_UPLOADS_ENABLED:-false}
+      # Director health notes stay off until the separate 30-day health backup, its
+      # exclusion from ordinary backups and the restore lock are verified (docs/JABALIA_HEALTH_NOTES.md).
+      JABALIA_HEALTH_NOTES_ENABLED: ${JABALIA_HEALTH_NOTES_ENABLED:-false}
       APP_DEBUG: "false"
       APP_URL: https://jabalia.edubridge.win
       GIT_SHA: ${GIT_SHA:-unknown}
@@ -56,6 +59,8 @@ services:
       - edubridge-jabalia-private-uploads:/app/storage/app/private/jabalia-teacher-documents
       # Separate private volume for child medical/audiology admission files.
       - edubridge-jabalia-private-admissions:/app/storage/app/private/jabalia-admission-documents
+      # Health note attachments: own volume, backed up only by deploy/jabalia-health-notes-backup.sh.
+      - edubridge-jabalia-health-notes:/app/storage/app/private/jabalia-health-notes
     depends_on:
       postgres:
         condition: service_healthy
@@ -80,6 +85,7 @@ services:
       args:
         VITE_API_URL: /api
         VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+        VITE_JABALIA_HEALTH_NOTES_ENABLED: ${JABALIA_HEALTH_NOTES_ENABLED:-false}
     image: edubridge-jabalia-web:latest
     container_name: edubridge-jabalia-web
     restart: unless-stopped
@@ -115,3 +121,4 @@ volumes:
     external: true
   edubridge-jabalia-private-uploads:
   edubridge-jabalia-private-admissions:
+  edubridge-jabalia-health-notes:

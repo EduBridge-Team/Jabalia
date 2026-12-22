@@ -58,7 +58,7 @@ BACKUP_FILE="$BACKUP_ROOT/jabalia-before-demo-seed-$STAMP.dump"
 
 echo "==> Creating PostgreSQL custom-format backup..."
 docker exec "$POSTGRES_CONTAINER" sh -lc \
-  'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$BACKUP_FILE"
+  'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --exclude-table-data=jabalia_health_notes --exclude-table-data=jabalia_health_note_attachments' > "$BACKUP_FILE"
 chmod 600 "$BACKUP_FILE"
 test -s "$BACKUP_FILE"
 docker exec -i "$POSTGRES_CONTAINER" pg_restore --list < "$BACKUP_FILE" >/dev/null

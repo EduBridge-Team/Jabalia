@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   FileText,
   GraduationCap,
+  HeartPulse,
   Home,
   Layers3,
   MessageCircle,
@@ -19,6 +20,7 @@ import {
   UserRound,
   Users,
 } from 'lucide-react'
+import { healthNotesEnabled } from '../components/Institution/jabaliaHealthNotes'
 
 // Jabalia portal navigation (docs/adr/0001). Only the school director
 // (role "institution") and teachers sign in. Each entry maps to a route the
@@ -59,6 +61,8 @@ const DIRECTOR_NAV = [
     items: [
       { key: 'attendance', label: 'الحضور والغياب', Icon: ClipboardCheck, to: '/institution/attendance' },
       { key: 'director-behavior', label: 'التقارير السلوكية', Icon: FileText, to: '/institution/behavior-reports' },
+      // Shown only in builds with VITE_JABALIA_HEALTH_NOTES_ENABLED=true; the API flag is the real gate.
+      ...(healthNotesEnabled(import.meta.env) ? [{ key: 'health-notes', label: 'الملاحظات الصحية', Icon: HeartPulse, to: '/institution/health-notes' }] : []),
       { key: 'reports', label: 'التقارير والإحصائيات', Icon: BarChart3, to: '/institution/reports' },
     ],
   },

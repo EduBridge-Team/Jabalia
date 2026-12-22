@@ -12,6 +12,7 @@
 - `backupcrypt:` is an rclone crypt remote backed by `/srv/edubridge-backups/encrypted` on the backup VM. The R2 mirror and Jabalia dump are stored there encrypted, including timestamped old versions.
 - `gdrive-offsite:` is a separate Google Drive remote. It copies **the raw encrypted local directory**, not plaintext or decrypted `backupcrypt:` content, to `EduBridge-Encrypted-Offsite-Backups/data`. Changed objects go to the sibling `versions/<UTC timestamp>` directory via `--backup-dir`. An earlier, verified 32-file copy also remains at the Drive folder root. Use `rclone copy`, **never `sync`**.
 - Google Drive is a third copy in a different provider account, **not a substitute for encrypted recovery-key escrow**.
+- **Jabalia health notes must never enter this pipeline.** The production `jabalia-backup.timer` dump must use `--exclude-table-data=jabalia_health_notes --exclude-table-data=jabalia_health_note_attachments`, because pulled dumps and their versions are kept longer than 30 days. Health notes have their own local archives that expire after 30 days ([JABALIA_HEALTH_NOTES.md](JABALIA_HEALTH_NOTES.md)); do not add that directory or the `edubridge-jabalia-health-notes` volume to restic, R2 mirrors or Google Drive copies. The feature stays disabled until this exclusion is verified on the host.
 
 ## Live tasks, schedules and validation
 

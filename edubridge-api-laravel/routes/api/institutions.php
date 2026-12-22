@@ -14,6 +14,7 @@ use App\Http\Controllers\InstitutionSchoolController;
 use App\Http\Controllers\InstitutionSubstitutionController;
 use App\Http\Controllers\InstitutionTimetableController;
 use App\Http\Controllers\JabaliaBehaviorReportController;
+use App\Http\Controllers\JabaliaHealthNoteController;
 use App\Http\Controllers\JabaliaTeachingSubmissionController;
 use Illuminate\Support\Facades\Route;
 
@@ -94,6 +95,21 @@ Route::prefix('/institutions/{organizationSlug}')
             ->whereNumber(['school', 'submission'])->middleware('throttle:20,1');
         Route::get('/behavior-reports', [JabaliaBehaviorReportController::class, 'review'])
             ->middleware('throttle:60,1');
+        // Director-only student health notes; 404 unless JABALIA_HEALTH_NOTES_ENABLED (docs/JABALIA_HEALTH_NOTES.md).
+        Route::get('/health-notes', [JabaliaHealthNoteController::class, 'index'])
+            ->middleware('throttle:60,1,jabalia-health-read:');
+        Route::post('/health-notes', [JabaliaHealthNoteController::class, 'store'])
+            ->middleware('throttle:20,1,jabalia-health-write:');
+        Route::patch('/health-notes/{note}', [JabaliaHealthNoteController::class, 'update'])
+            ->whereNumber('note')->middleware('throttle:20,1,jabalia-health-write:');
+        Route::delete('/health-notes/{note}', [JabaliaHealthNoteController::class, 'destroy'])
+            ->whereNumber('note')->middleware('throttle:20,1,jabalia-health-write:');
+        Route::post('/health-notes/{note}/attachments', [JabaliaHealthNoteController::class, 'upload'])
+            ->whereNumber('note')->middleware('throttle:10,1,jabalia-health-upload:');
+        Route::get('/health-notes/{note}/attachments/{attachment}', [JabaliaHealthNoteController::class, 'download'])
+            ->whereNumber(['note', 'attachment'])->middleware('throttle:30,1,jabalia-health-read:');
+        Route::delete('/health-notes/{note}/attachments/{attachment}', [JabaliaHealthNoteController::class, 'removeAttachment'])
+            ->whereNumber(['note', 'attachment'])->middleware('throttle:20,1,jabalia-health-write:');
         Route::get('/archive', [\App\Http\Controllers\JabaliaArchiveController::class, 'options'])->middleware('throttle:60,1,jabalia-archive:');
         Route::get('/archive/{view}', [\App\Http\Controllers\JabaliaArchiveController::class, 'rows'])
             ->whereIn('view', ['students', 'marks', 'attendance', 'timetable', 'staff'])->middleware('throttle:60,1,jabalia-archive:');
