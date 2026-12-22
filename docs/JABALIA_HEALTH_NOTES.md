@@ -77,6 +77,8 @@ Either flag alone is not enough to show notes: the API flag is the control and t
 
 Run these with synthetic records only, before enabling the feature for real use:
 
+`bash deploy/jabalia-health-notes-drill.sh run` automates checks 3–6 against the deployed API image. It starts its own PostgreSQL and API containers on an internal network with generated secrets and synthetic records, never reads `.env.jabalia` or touches production containers, volumes or databases, and removes everything at the end (`--keep` to inspect, then `cleanup`). Every line must print `PASS`.
+
 1. Apply migration `2026_12_22_000000_create_jabalia_health_notes` on a backed-up database. It adds empty tables. Rollback refuses to drop the tables while notes exist.
 2. Recreate the API with the new volume. Confirm `preflight` passes, including the ordinary dump check against a dump taken by the **host's** daily backup after its exclusion change.
 3. Take a `backup`, confirm the archive and its `.sha256` are mode 600 in a 700 directory outside long-retention paths, and confirm `prune` removes an archive whose name is dated 30 days back.

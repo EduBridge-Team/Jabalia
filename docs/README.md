@@ -58,6 +58,7 @@ This directory is the entry point for EduBridge technical and operational docume
 | [JABALIA_EXAM_SCHEDULE.md](JABALIA_EXAM_SCHEDULE.md) | Director-only exam scheduling and release checks |
 | [JABALIA_HEALTH_NOTES.md](JABALIA_HEALTH_NOTES.md) | Director-only student health notes, separate 30-day backup, restore lock and release checks |
 | `JABALIA_COMPLETION_AUDIT.md` | Phase-by-phase Jabalia completion evidence and remaining acceptance gates |
+| [HANDOFF_JABALIA_2026-12-22.md](HANDOFF_JABALIA_2026-12-22.md) | Current Jabalia operator handoff: production state, backups, deploy and rollback steps |
 
 ## Production facts to keep consistent across documentation
 
