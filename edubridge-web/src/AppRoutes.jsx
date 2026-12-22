@@ -51,6 +51,7 @@ const JabaliaGradebookPage = lazy(() => import('./pages/Dashboards/JabaliaGradeb
 const JabaliaExamSchedulePage = lazy(() => import('./pages/Dashboards/JabaliaExamSchedulePage'))
 const TeacherBehaviorReportsPage = lazy(() => import('./pages/Dashboards/Teacher/TeacherBehaviorReportsPage'))
 const InstitutionBehaviorReportsPage = lazy(() => import('./pages/Dashboards/InstitutionBehaviorReportsPage'))
+const InstitutionHealthNotesPage = lazy(() => import('./pages/Dashboards/InstitutionHealthNotesPage'))
 const InstitutionTeachersPage = lazy(() => import('./pages/Dashboards/InstitutionTeachersPage'))
 const InstitutionStudentsPage = lazy(() => import('./pages/Dashboards/InstitutionStudentsPage'))
 const InstitutionAttendancePage = lazy(() => import('./pages/Dashboards/InstitutionAttendancePage'))
@@ -167,6 +168,7 @@ export default function AppRoutes() {
           <Route path="/institution/exams" element={<RolePage roles={['institution']}><JabaliaExamSchedulePage /></RolePage>} />
           <Route path="/institution/marks" element={<RolePage roles={['institution']}><JabaliaGradebookPage mode="director" /></RolePage>} />
           <Route path="/institution/behavior-reports" element={<RolePage roles={['institution']}><InstitutionBehaviorReportsPage /></RolePage>} />
+          <Route path="/institution/health-notes" element={<RolePage roles={['institution']}><InstitutionHealthNotesPage /></RolePage>} />
           <Route path="/institution/reports" element={<RolePage roles={['institution']}><InstitutionReportsPage /></RolePage>} />
           <Route path="/institution/substitutions" element={<RolePage roles={['institution']}><InstitutionSubstitutionsPage /></RolePage>} />
           <Route path="/institution/teaching-submissions" element={<RolePage roles={['institution']}><InstitutionTeachingSubmissionsPage /></RolePage>} />

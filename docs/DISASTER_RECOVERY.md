@@ -56,6 +56,8 @@ For MariaDB, MongoDB, and Redis, use isolated temporary data directories and pri
 
 Never restore into production databases or volumes; never run `docker compose down -v` or `migrate:fresh` for a recovery drill.
 
+**Jabalia health notes are outside the ordinary backups.** Ordinary Jabalia dumps carry the health note table definitions and the content-free ledger, but no note rows; attachments are on the separate `edubridge-jabalia-health-notes` volume. Their only backup is `deploy/jabalia-health-notes-backup.sh`, kept for 30 days. After restoring the ordinary dump, restore the health archive with `deploy/jabalia-health-notes-restore.sh` and run `php artisan jabalia:health-notes:reconcile`; the notes stay locked until then. See [JABALIA_HEALTH_NOTES.md](JABALIA_HEALTH_NOTES.md).
+
 ## Emergency recovery
 
 Assign an incident owner and recovery approver; preserve logs, snapshots, checksums, and secrets; determine the required recovery point and data-loss window; restore to isolated resources; validate tenant separation and application functions; authorize any production cutover separately.

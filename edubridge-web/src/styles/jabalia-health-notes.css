@@ -1,0 +1,24 @@
+.health-notes-page .role-dashboard { display: grid; align-content: start; gap: 1rem; }
+.health-notes-page header h1 { margin-block-end: .25rem; }
+.health-notes-page header p { margin: 0; }
+.health-notes-page label { display: grid; gap: .35rem; margin-block-end: .65rem; }
+.health-notes-page :is(select, textarea) { inline-size: 100%; min-inline-size: 0; box-sizing: border-box; }
+.health-notes-page textarea { resize: vertical; }
+.health-notes-page h2 { font-size: 1.1rem; margin-block: 1rem .5rem; }
+.health-note { border-block-start: 1px solid var(--border, #dce5eb); padding-block: .8rem; min-inline-size: 0; }
+.health-note-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 .35rem; }
+.health-note-meta, .health-note-hint { font-size: .9em; margin: 0 0 .5rem; }
+.health-note-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.health-note-files { list-style: none; margin: 0 0 .6rem; padding: 0; display: grid; gap: .4rem; }
+.health-note-files li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.health-note-files li span { flex: 1 1 12rem; overflow-wrap: anywhere; }
+.health-note-review { border-inline-start: 4px solid #c47f00; background: #fff6e0; padding: .5rem .7rem; margin: 0 0 .5rem; }
+.health-note-alert { color: #9b1c1c; }
+.health-note-status { color: #1d6b3a; }
+.health-note-confirm p { margin: .3rem 0 .5rem; font-weight: 600; }
+.health-notes-page .health-note-upload { display: inline-flex; margin: 0; cursor: pointer; position: relative; }
+.health-notes-page .health-note-upload input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
+.health-notes-page .health-note-upload:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.health-notes-page .health-note-upload.disabled { opacity: .55; cursor: not-allowed; }
+.health-notes-page .btn.danger:not(.outline) { background: #9b1c1c; border-color: #9b1c1c; color: #fff; }
+.health-notes-page .btn.outline.danger { color: #9b1c1c; border-color: #9b1c1c; }

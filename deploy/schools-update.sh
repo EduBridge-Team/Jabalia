@@ -49,7 +49,9 @@ archive="$BACKUP_DIR/schools-$STACK-$(date -u +%Y%m%dT%H%M%SZ)-${GIT_SHA:0:12}.d
 trap 'echo "ERROR: update stopped. Preserve the backup and inspect the failed step before retrying. Archive: $archive" >&2' ERR
 
 echo "==> Backing up $STACK database before any migration or container replacement..."
-docker exec "$DB_CONTAINER" sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner --no-acl' > "$archive"
+# Health note rows are never part of ordinary backups; they have their own 30-day archive
+# (deploy/jabalia-health-notes-backup.sh). Table definitions stay in the dump.
+docker exec "$DB_CONTAINER" sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner --no-acl --exclude-table-data=jabalia_health_notes --exclude-table-data=jabalia_health_note_attachments' > "$archive"
 [[ -s "$archive" ]] || { echo 'ERROR: backup is empty; deployment refused.' >&2; exit 1; }
 docker exec -i "$DB_CONTAINER" pg_restore --list < "$archive" >/dev/null
 sha256sum "$archive" > "$archive.sha256"

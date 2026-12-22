@@ -41,3 +41,6 @@ secrets/
 # Office temporary lock files
 .~lock.*
 ~$*
+
+# Python bytecode from local script tests
+__pycache__/
