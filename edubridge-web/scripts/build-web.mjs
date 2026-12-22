@@ -11,6 +11,8 @@ const env = {
   VITE_GOOGLE_CLIENT_ID: process.env.VITE_GOOGLE_CLIENT_ID || '',
   VITE_INSTITUTION_SLUG: process.env.VITE_INSTITUTION_SLUG || '',
   VITE_FACEBOOK_URL: process.env.VITE_FACEBOOK_URL || '',
+  // Director nav entry for health notes; the API flag is the real gate (docs/JABALIA_HEALTH_NOTES.md).
+  VITE_JABALIA_HEALTH_NOTES_ENABLED: process.env.VITE_JABALIA_HEALTH_NOTES_ENABLED === 'true' ? 'true' : 'false',
 }
 const shared = {
   entryPoints: [join(root, 'src/main.jsx')],

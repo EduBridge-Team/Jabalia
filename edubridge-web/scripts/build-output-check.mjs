@@ -28,3 +28,15 @@ test('production web build has local entrypoints and compressed assets', async (
   assert.ok((await stat(join(dist, 'edubridge-icon.png'))).size > 0,
     'public icon not copied')
 })
+
+test('production web build carries the health notes nav flag from the build environment', async () => {
+  const expected = process.env.VITE_JABALIA_HEALTH_NOTES_ENABLED === 'true' ? 'true' : 'false'
+  const values = new Set()
+  for (const name of await readdir(join(dist, 'assets'))) {
+    if (!name.endsWith('.js')) continue
+    const contents = await readFile(join(dist, 'assets', name), 'utf8')
+    for (const match of contents.matchAll(/VITE_JABALIA_HEALTH_NOTES_ENABLED:"(true|false)"/g)) values.add(match[1])
+  }
+  assert.deepEqual([...values], [expected],
+    'the build must inline VITE_JABALIA_HEALTH_NOTES_ENABLED so the director nav matches the API flag')
+})
