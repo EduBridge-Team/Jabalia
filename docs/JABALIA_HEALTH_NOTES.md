@@ -2,7 +2,9 @@
 
 Decision source: issue #22 (2026-12-21). Only the appointed director of the Jabalia school can create, view, edit or remove a student's health notes. A note is free text with up to five attachments (PDF, JPEG or PNG). Teachers, families, other directors and unappointed institution members are refused. Admission medical files keep their own workflow and permissions; nothing here reads or changes them.
 
-**The feature ships switched off.** Every endpoint answers 404 and the menu link is hidden until both flags are set (see [Enabling](#enabling)). Do not enable it for real records until every [release check](#release-checks) has passed on the production host.
+**The feature ships switched off.** Every endpoint answers 404 and the menu link is hidden until it is enabled (see [Enabling](#enabling)). Do not enable it for real records until every [release check](#release-checks) has passed on the production host.
+
+**Production status:** enabled on 2026-12-23 at `e6d3da46` after the release drill passed 27/27 on the host (#22 closed). Current state and rollback: [HANDOFF_JABALIA_2026-12-22.md](HANDOFF_JABALIA_2026-12-22.md).
 
 ## دليل مدير المدرسة
 
@@ -72,6 +74,10 @@ The command prints counts only, then lifts the lock. A full disaster recovery re
 2. Rebuild the web image (the menu link is a build-time flag) and recreate the API container.
 
 Either flag alone is not enough to show notes: the API flag is the control and the web flag only shows the link.
+
+`scripts/build-web.mjs` passes `VITE_JABALIA_HEALTH_NOTES_ENABLED` into the bundle (fixed in #46; before that the link never appeared). After a deploy, `docker exec edubridge-jabalia-web sh -c 'grep -l "VITE_JABALIA_HEALTH_NOTES_ENABLED:\"true\"" /app/edubridge-web/dist/assets/*.js | wc -l'` prints `1` when the link is built in.
+
+**Disabling:** set `JABALIA_HEALTH_NOTES_ENABLED=false` first, then redeploy (or roll back to images built with the flag off). Retagging images alone does not switch the API off, because it reads the flag from the environment at start. Stored notes stay in the database and in the health archives.
 
 ## Release checks
 
